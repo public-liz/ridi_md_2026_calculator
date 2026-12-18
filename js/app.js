@@ -398,6 +398,13 @@
   }
 
   // 추천: 어느 날, 어떤 조건으로, 얼마를 더 사면 몇 포인트가 늘어나는지
+  // 이벤트 대상 목록 중 마크다운 참여작 비율 (추천 계산용)
+  const _ratio = {};
+  function listMdRatio(l) {
+    if (_ratio[l] != null) return _ratio[l];
+    const arr = Object.entries(EL[l] || {}).filter(([, p]) => typeof p !== 'string');
+    return (_ratio[l] = arr.length ? arr.filter(([id, p]) => isParticipant({ id, title: p.title })).length / arr.length : 0);
+  }
   function recommendations() {
     const { base, all, evals, total } = lastCalc;
     const period = EVENTS.period;
@@ -411,7 +418,7 @@
         if (!ds.length) continue;
         const gap = b.next.gap;
         const fake = {
-          id: '__rec', title: '', md: !r.list, inLists: r.list ? [r.list] : [],
+          id: '__rec', title: '', md: !r.list || listMdRatio(r.list) > 0.5, inLists: r.list ? [r.list] : [],
           genre: r.genres.size ? [...r.genres][0] : '',
           price: r.unit === 'episodes' ? 0 : gap, episodes: r.unit === 'episodes' ? gap : 0
         };
