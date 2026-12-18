@@ -46,5 +46,5 @@ API 형식이 정해지면 `ADAPTERS`에 전용 파서를 추가합니다.
 4. 끝나면 `markdown.json`이 다운로드됩니다. 이 파일을 `data/markdown.json`으로 올리면 계산기가 자동으로 읽습니다.
 
 - 쿠키·인증 헤더는 스크립트가 읽거나 저장하지 않습니다. 페이지가 보내는 요청을 그대로 다시 보낼 뿐입니다.
-- 이벤트 대상 목록(BL 포인트 뜨개, 벨캉스)은 `data/lists/<id>.json`에 있으며 자동으로 로드됩니다.
+- 이벤트 대상 목록(벨캉스)은 `data/lists/<id>.json`에 있으며 자동으로 로드됩니다.
 - 직접 저장한 API 응답 JSON은 `node tools/to-compact.js out.json [--list id] [--tab 이름] 파일...`로 같은 형식으로 변환할 수 있습니다.

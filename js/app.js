@@ -70,6 +70,10 @@
   // 작품 키: 세트 표기·꺾쇠·권수 표기를 떼고 비교
   const workKey = (t) => normT(String(t || '').replace(/^\s*\[[^\]]*세트\]\s*/, '').replace(/[<>]/g, ' ').replace(/\(총\s*\d+\s*권\)/g, '').replace(/\s*세트\s*$/, '').replace(/^\s*개정판\s*\|\s*/, ''));
   async function loadBaseData() {
+    // 이벤트에서 빠진 대상 목록은 이 브라우저 저장분에서도 지운다
+    const keep = new Set((EVENTS.lists || []).map((l) => l.id));
+    for (const k of Object.keys(EL)) if (!keep.has(k)) delete EL[k];
+    saveLists();
     try {
       const j = await fetchJSON('data/markdown.json');
       for (const c of j.books || []) { const { id, ...rest } = P.fromCompact(c, true); PART_BASE[id] = rest; PART_BASE_T.add(normT(rest.title)); const k = workKey(rest.title); (PART_KEY.get(k) || PART_KEY.set(k, []).get(k)).push(id); }
@@ -284,7 +288,7 @@
       if (seen.has(id)) continue;
       if (hit(p)) { res.push({ id: id.startsWith('t:') ? null : id, ...p, md: true }); seen.add(id); if (res.length >= 50) return res; }
     }
-    // 이벤트 대상작 목록(뜨개·벨캉스 등)도 검색
+    // 이벤트 대상작 목록(벨캉스 등)도 검색
     for (const l of Object.keys(EL)) for (const [id, p] of Object.entries(EL[l])) {
       if (typeof p === 'string' || seen.has(id) || !hit(p)) continue;
       res.push({ id: id.startsWith('t:') ? null : id, ...p, md: null }); seen.add(id);
