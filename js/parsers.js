@@ -13,6 +13,62 @@
   // 전용 어댑터: (json, sourceKey) => books[] | null
   const ADAPTERS = [];
 
+  // ---- 리디 GraphQL book 객체 (마크다운 참여작 탭 등) ----
+  function isRidiBook(o) {
+    return o && typeof o === 'object' && !Array.isArray(o) && 'priceInfo' in o && Array.isArray(o.categories) && 'title' in o;
+  }
+  function ridiBook(bk, labels) {
+    const s = bk.series;
+    const cats = bk.categories || [];
+    const top = cats.find((c) => c.parentId === 0) || cats[cats.length - 1] || {};
+    const sub = cats.filter((c) => c.parentId !== 0).sort((a, b) => (a.priority || 99) - (b.priority || 99))[0];
+    const t = s && s.title ? s.title : bk.title && typeof bk.title === 'object' ? bk.title.main : bk.title;
+    let price = null, episodes = null, mdOpt = null, allOpt = null;
+    if (s) {
+      const free = (s.freeEpisodeCountInfo && s.freeEpisodeCountInfo.purchase) || 0;
+      const paid = Math.max(0, (s.totalEpisodeCount || 0) - free);
+      const pi = s.priceInfo || {};
+      const all = pi.purchaseAll || {};
+      price = all.sellingPrice != null ? all.sellingPrice : all.fullPrice;
+      episodes = paid;
+      allOpt = { price, episodes };
+      // 할인 구간만 사는 경우: (정가-판매가) ÷ 회차당 할인액 = 할인 회차 수
+      const per = pi.purchase && pi.purchase.maxPrice;
+      const rate = all.maxDiscountRate;
+      if (per && rate && all.fullPrice > all.sellingPrice) {
+        const off = (per * rate) / 100;
+        const n = Math.round((all.fullPrice - all.sellingPrice) / off);
+        if (n > 0 && n < paid) mdOpt = { price: n * (per - off), episodes: n };
+      }
+    } else {
+      const pp = bk.priceInfo && bk.priceInfo.purchase;
+      price = pp ? pp.sellingPrice : null;
+    }
+    const lab = (labels || []).map((l) => l.name).filter(Boolean).join(', ');
+    return {
+      id: String((s && s.id) || bk.id),
+      title: String(t || '').trim(),
+      author: (bk.authors || []).filter((a) => a.role === 'AUTHOR' || !a.role).map((a) => a.name).join(', '),
+      genre: top.name || '',
+      subGenre: sub ? sub.name : '',
+      price, episodes,
+      unit: s ? s.unit : '권',
+      md: labels ? true : null,
+      mdLabel: lab,
+      options: allOpt ? { all: allOpt, md: mdOpt } : null
+    };
+  }
+  ADAPTERS.push(function ridiGraphql(json) {
+    const out = [];
+    (function w(n, parent, d) {
+      if (!n || typeof n !== 'object' || d > 10) return;
+      if (isRidiBook(n)) { out.push(ridiBook(n, parent && parent.markdownLabels)); return; }
+      if (Array.isArray(n)) n.forEach((x) => w(x, n, d + 1));
+      else for (const k of Object.keys(n)) w(n[k], n, d + 1);
+    })(json, null, 0);
+    return out.length ? out : null;
+  });
+
   function prim(v, depth) {
     if (v == null) return null;
     if (typeof v === 'string' || typeof v === 'number') return v;

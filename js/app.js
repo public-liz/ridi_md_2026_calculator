@@ -89,6 +89,7 @@
       S.items[id] = {
         id, title: b.title, author: b.author || '', genre: b.genre || '', price: b.price != null ? b.price : null,
         episodes: b.episodes != null ? b.episodes : null,
+        subGenre: b.subGenre || '', unit: b.unit || '', mdLabel: b.mdLabel || '', options: b.options || null, buyMode: 'all',
         md: b.md === true || isParticipant(b) ? true : b.md === false ? false : null,
         sources: [source], added: Date.now()
       };
@@ -97,6 +98,7 @@
     for (const k of ['author', 'genre']) if (!cur[k] && b[k]) cur[k] = b[k];
     if (b.price != null && !cur.priceEdited) cur.price = b.price;
     if (b.episodes != null && cur.episodes == null) cur.episodes = b.episodes;
+    for (const k of ['subGenre', 'unit', 'mdLabel', 'options']) if (!cur[k] && b[k]) cur[k] = b[k];
     if (b.md === true || isParticipant(b)) cur.md = true;
     if (!cur.sources.includes(source)) cur.sources.push(source);
     return 'upd';
@@ -130,7 +132,8 @@
     if (src === 'markdown') {
       for (const b of books) {
         const id = b.id || 't:' + normT(b.title);
-        PART[id] = { title: b.title, author: b.author, genre: b.genre, price: b.price };
+        const { id: _drop, ...rest } = b;
+        PART[id] = rest;
       }
       savePart();
       let marked = 0;
@@ -202,6 +205,13 @@
   }
 
   // ---------- ① 원하는 작품 목록 ----------
+  // 회차 작품: 전체 구매 / 할인 구간만 구매
+  function buyModeSel(it) {
+    const o = it.options;
+    if (!o || !o.md) return '';
+    const opt = (k, x, lab) => `<option value="${k}" ${it.buyMode === k ? 'selected' : ''}>${lab} ${x.episodes}${h(it.unit || '화')} ${won(x.price)}</option>`;
+    return `<select class="small" data-buymode="${h(it.id)}" style="display:block;margin-top:3px">${opt('all', o.all, '전체')}${opt('md', o.md, '할인구간')}</select>`;
+  }
   function mdTag(md) {
     return md === true ? '<span class="tag md">마크다운</span>' : md === false ? '<span class="tag no">대상아님</span>' : '<span class="tag q">확인필요</span>';
   }
@@ -227,10 +237,10 @@
       (list.length ? list.map((it) => `<tr class="${sel.wish.has(it.id) ? 'sel' : ''}">
         <td><input type="checkbox" data-sel="wish" data-id="${h(it.id)}" ${sel.wish.has(it.id) ? 'checked' : ''}></td>
         <td>${h(it.title)}<div class="muted small">${h(it.author)}</div></td>
-        <td><input class="inl" list="genreList" data-edit="genre" data-id="${h(it.id)}" value="${h(it.genre)}"></td>
-        <td class="num"><input class="inl price" type="number" data-edit="price" data-id="${h(it.id)}" value="${it.price != null ? it.price : ''}"></td>
+        <td><input class="inl" list="genreList" data-edit="genre" data-id="${h(it.id)}" value="${h(it.genre)}">${it.subGenre ? `<div class="muted small">${h(it.subGenre)}</div>` : ''}</td>
+        <td class="num"><input class="inl price" type="number" data-edit="price" data-id="${h(it.id)}" value="${it.price != null ? it.price : ''}">${buyModeSel(it)}</td>
         <td class="num"><input class="inl price" type="number" placeholder="화" data-edit="episodes" data-id="${h(it.id)}" value="${it.episodes != null ? it.episodes : ''}"></td>
-        <td><a href="#" data-togglemd="${h(it.id)}">${mdTag(it.md)}</a>${inListsOf(it).map((l) => `<span class="tag cat">${h(listName(l))}</span>`).join('')}</td>
+        <td><a href="#" data-togglemd="${h(it.id)}">${mdTag(it.md)}</a>${it.mdLabel ? `<span class="tag">${h(it.mdLabel)}</span>` : ''}${inListsOf(it).map((l) => `<span class="tag cat">${h(listName(l))}</span>`).join('')}</td>
         <td>${it.sources.map((s) => `<span class="tag">${SRC_NAMES[s] || s}</span>`).join('')}</td>
         <td>${S.plan[it.id] ? `<span class="tag cat">${catName(S.plan[it.id].cat)}</span>` : ''}</td></tr>`).join('')
         : '<tr><td colspan="8" class="muted">작품이 없습니다. 위에서 불러오거나 검색해 추가하세요.</td></tr>') + '</tbody>';
@@ -458,6 +468,10 @@
         const it = S.items[t.dataset.id];
         if (t.dataset.edit === 'price') { it.price = P.toNum(t.value); it.priceEdited = true; } else if (t.dataset.edit === 'episodes') it.episodes = P.toNum(t.value); else it.genre = t.value.trim();
         save(); lastCalc = null; renderPlan();
+      } else if (t.dataset.buymode) {
+        const it = S.items[t.dataset.buymode], x = it.options[t.value];
+        if (x) { it.buyMode = t.value; it.price = x.price; it.episodes = x.episodes; it.priceEdited = false; }
+        save(); lastCalc = null; renderWish(); renderPlan();
       } else if (t.dataset.pdate) { S.plan[t.dataset.pdate].date = t.value; save(); lastCalc = null; renderPlan(); }
     });
     $('#wishTable').addEventListener('click', (e) => {
