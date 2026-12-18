@@ -93,7 +93,20 @@
   function defaultBuyMode(it) {
     const x = it.options && it.options.md;
     if (!x || it.buyModeSet || it.buyMode === 'md') return;
-    it.buyMode = 'md'; it.price = x.price; it.episodes = x.episodes;
+    it.buyMode = 'md'; applyMode(it);
+  }
+  // 구매 범위(전체/할인구간)와 이미 산 회차(owned)를 반영해 가격·회차 계산
+  // 이미 산 회차는 앞쪽(할인 구간 안)부터라고 가정
+  function applyMode(it) {
+    const o = it.options, x = o && o[it.buyMode];
+    if (!x) return;
+    const md = o.md || x;
+    const own = Math.min(Math.max(0, Math.floor(+it.owned || 0)), x.episodes);
+    const perMd = md.episodes ? md.price / md.episodes : 0;
+    const inMd = Math.min(own, md.episodes), rest = own - inMd;
+    const perFull = o.all && o.md && o.all.episodes > o.md.episodes ? (o.all.price - o.md.price) / (o.all.episodes - o.md.episodes) : perMd;
+    it.episodes = x.episodes - own;
+    it.price = Math.max(0, Math.round(x.price - inMd * perMd - rest * perFull));
   }
   function upsert(b, source) {
     let id = b.id || 't:' + normT(b.title);
@@ -116,7 +129,7 @@
     }
     for (const k of ['author', 'genre']) if (!cur[k] && b[k]) cur[k] = b[k];
     if (b.price != null && !cur.priceEdited) cur.price = b.price;
-    if (cur.options && cur.options[cur.buyMode] && !cur.priceEdited) { cur.price = cur.options[cur.buyMode].price; cur.episodes = cur.options[cur.buyMode].episodes; }
+    if (cur.options && cur.options[cur.buyMode] && !cur.priceEdited) applyMode(cur);
     if (b.episodes != null && cur.episodes == null) cur.episodes = b.episodes;
     for (const k of ['subGenre', 'unit', 'mdLabel', 'options']) if (!cur[k] && b[k]) cur[k] = b[k];
     if (b.md === true || isParticipant(b)) cur.md = true;
@@ -225,7 +238,8 @@
     const o = it.options;
     if (!o || !o.md) return '';
     const opt = (k, x, lab) => `<option value="${k}" ${it.buyMode === k ? 'selected' : ''}>${lab} ${x.episodes}${h(it.unit || '화')} ${won(x.price)}</option>`;
-    return `<select data-buymode="${h(it.id)}" aria-label="구매 범위">${opt('md', o.md, '할인구간')}${opt('all', o.all, '전체')}</select>`;
+    return `<select data-buymode="${h(it.id)}" aria-label="구매 범위">${opt('md', o.md, '할인구간')}${opt('all', o.all, '전체')}</select>` +
+      `<label class="own">이미 산 <input type="number" min="0" max="${o[it.buyMode] ? o[it.buyMode].episodes : ''}" data-owned="${h(it.id)}" value="${it.owned || ''}" placeholder="0" aria-label="이미 구매한 회차 수">${h(it.unit || '화')} 제외</label>`;
   }
   function mdTag(md) {
     return md === true ? '<span class="tag md">마크다운</span>' : '';
@@ -331,7 +345,7 @@
         html += `<tr class="gh"><td><input type="checkbox" data-gsel="${h(key)}" aria-label="${h(g)} 선택" ${gOn ? 'checked' : ''}></td><th scope="row">${h(g)} · ${list.length}</th><td class="num">${won(sumPrice(list))}</td>${third ? '<td></td>' : ''}</tr>`;
         html += list.map((it) => `<tr class="${sel.plan.has(it.id) ? 'sel' : ''}">
           <td><input type="checkbox" data-sel="plan" data-id="${h(it.id)}" aria-label="선택" ${sel.plan.has(it.id) ? 'checked' : ''}></td>
-          <td>${h(it.title)}${it.episodes != null && it.options && it.options.md ? `<div class="sub">${it.buyMode === 'md' ? '할인구간' : '전체'} ${it.episodes}${h(it.unit || '화')}</div>` : ''}</td><td class="num">${won(it.price)}</td>
+          <td>${h(it.title)}${it.episodes != null && it.options && it.options.md ? `<div class="sub">${it.buyMode === 'md' ? '할인구간' : '전체'} ${it.episodes}${h(it.unit || '화')}${it.owned ? ` (이미 산 ${it.owned}${h(it.unit || '화')} 제외)` : ''}</div>` : ''}</td><td class="num">${won(it.price)}</td>
           ${c.k === 'buy' ? `<td><input type="date" data-pdate="${h(it.id)}" value="${h(it.plan.date)}" min="${EVENTS.period.start}" max="${EVENTS.period.end}" aria-label="구매일">${it.plan.date ? '' : '<div class="sub warn">날짜 필요</div>'}</td>` : ''}
           ${c.k === 'confirm' ? `<td class="accent">${assign[it.id] ? '→ ' + C.md(assign[it.id]) : '-'}</td>` : ''}</tr>`).join('');
       }
@@ -581,7 +595,11 @@
       else if (t.dataset.gsel != null) { (planGroups[t.dataset.gsel] || []).forEach((id) => (t.checked ? sel.plan.add(id) : sel.plan.delete(id))); renderPlan(); }
       else if (t.dataset.buymode) {
         const it = S.items[t.dataset.buymode], x = it.options[t.value];
-        if (x) { it.buyMode = t.value; it.buyModeSet = true; it.price = x.price; it.episodes = x.episodes; it.priceEdited = false; }
+        if (x) { it.buyMode = t.value; it.buyModeSet = true; it.priceEdited = false; applyMode(it); }
+        replan();
+      } else if (t.dataset.owned) {
+        const it = S.items[t.dataset.owned];
+        it.owned = Math.max(0, Math.floor(+t.value || 0)); applyMode(it);
         replan();
       } else if (t.dataset.pdate) { S.plan[t.dataset.pdate].date = t.value; replan(); }
     });
