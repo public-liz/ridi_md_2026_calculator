@@ -5,7 +5,7 @@
     { k: 'buy', n: '구매' }, { k: 'confirm', n: '확정' }, { k: 'consider', n: '고민' }, { k: 'keep', n: '보관' }
   ];
   const catName = (k) => (CATS.find((c) => c.k === k) || {}).n || k;
-  const SRC_NAMES = { cart: '카트', interest: '관심작품', wishlist: '위시리스트', markdown: '참여작', search: '참여작 검색', manual: '직접' };
+  const SRC_NAMES = { cart: '카트', interest: '관심작품', wishlist: '위시리스트', markdown: '참여작', search: '참여작 검색', manual: '직접', purchase: '구매 내역' };
 
   // ---------- 상태 ----------
   let S = load();
@@ -92,12 +92,13 @@
   // 할인 구간이 있는 작품은 기본을 '할인구간'으로 (사용자가 직접 고른 경우는 유지)
   function defaultBuyMode(it) {
     const x = it.options && it.options.md;
-    if (!x || it.buyModeSet || it.buyMode === 'md') return;
+    if (!x || it.buyModeSet || it.buyMode === 'md' || it.bought) return;
     it.buyMode = 'md'; applyMode(it);
   }
   // 구매 범위(전체/할인구간)와 이미 산 회차(owned)를 반영해 가격·회차 계산
   // 이미 산 회차는 앞쪽(할인 구간 안)부터라고 가정
   function applyMode(it) {
+    if (it.bought) { it.price = it.bought.price; if (it.bought.episodes != null) it.episodes = it.bought.episodes; return; }
     const o = it.options, x = o && o[it.buyMode];
     if (!x) return;
     const md = o.md || x;
@@ -196,6 +197,82 @@
     renderAll();
   }
 
+  // ---------- 구매 내역 ----------
+  const stripBuy = (t) => String(t).replace(/\s*\([^()]*완결[^()]*\)/g, '').replace(/\s+시즌\s*\d+(?=\s|$)/, '').replace(/\s+(외전\s*)?\d+\s*(화|권)(\s.*)?$/, '').replace(/\s+(프롤로그|에필로그|후기)(\s.*)?$/, '').trim();
+  function parsePurchases(text) {
+    const W = new Map();
+    for (const raw of String(text).split(/\r?\n/)) {
+      const l = raw.trim(); if (!l) continue;
+      const m = l.match(/^(.*?)\s*\(([\d,]+)원\)\s*$/);
+      const title = m ? m[1] : l, p = m ? +m[2].replace(/,/g, '') : 0;
+      const k = stripBuy(title);
+      if (!k) continue;
+      const w = W.get(k) || { title: k, rawTitle: title, price: 0, n: 0 };
+      w.price += p; w.n++; W.set(k, w);
+    }
+    return [...W.values()];
+  }
+  function findPurchaseItem(w) {
+    const k = workKey(w.title);
+    const ep = /\d+\s*화|프롤로그|에필로그/.test(w.rawTitle);
+    const episodic = (g) => /웹툰|웹소설/.test(g || '');
+    const kindOk = (g) => (ep ? episodic(g) : !episodic(g));
+    const ex = itemsArr().find((it) => workKey(it.title) === k && !String(it.id).startsWith('adj:') && (kindOk(it.genre) || !it.genre));
+    if (ex) return ex.id;
+    let ids = PART_KEY.get(k) || [];
+    const epi = ids.filter((id) => /웹툰|웹소설/.test(PART_BASE[id].genre));
+    if (ep && epi.length) ids = epi; else if (!ep) ids = ids.filter((id) => !/웹툰|웹소설/.test(PART_BASE[id].genre)).concat(ids);
+    if (ids.length) { upsert({ id: ids[0], ...PART_BASE[ids[0]], md: true }, 'purchase'); return ids[0]; }
+    const m = matchWork({ title: w.title, rawTitle: w.rawTitle, author: '' });
+    if (m) { const { ambiguous, ...x } = m; upsert(x, 'purchase'); return x.id || 't:' + normT(x.title); }
+    // 외전·AU 등: 제목이 본편 제목으로 시작하면 본편에 합침 (가장 긴 제목 우선)
+    let best = null;
+    for (const it of itemsArr()) { const ik = workKey(it.title); if (ik.length >= 4 && k.startsWith(ik) && kindOk(it.genre) && (!best || ik.length > best[1])) best = [it.id, ik.length]; }
+    if (best) return best[0];
+    for (const [pk, pids] of PART_KEY) if (pk.length >= 4 && k.startsWith(pk) && (!best || pk.length > best[1])) { const id = pids.find((x) => kindOk(PART_BASE[x].genre)); if (id) best = [id, pk.length]; }
+    if (best) { upsert({ id: best[0], ...PART_BASE[best[0]], md: true }, 'purchase'); return best[0]; }
+    const id = 'buy:' + normT(w.title);
+    if (!S.items[id]) S.items[id] = { id, title: w.title, author: '', genre: '', price: w.price, episodes: null, subGenre: '', unit: '', mdLabel: '', options: null, buyMode: 'all', md: null, sources: ['purchase'], added: Date.now() };
+    return id;
+  }
+  function importPurchases(text) {
+    const date = $('#buyImpDate').value || clampDate(todayKST());
+    const works = parsePurchases(text);
+    if (!works.length) { $('#buyImpMsg').innerHTML = '<span class="warn">구매 내역을 찾지 못했어요.</span>'; return; }
+    let mdSum = 0, md = 0, other = 0;
+    const byId = new Map();
+    for (const w of works) {
+      const id = findPurchaseItem(w);
+      const isSet = /세트|\(총\s*\d+\s*권\)/.test(w.title) || !/\d+\s*(화|권)|프롤로그|에필로그/.test(w.rawTitle);
+      const g = byId.get(id) || { price: 0, n: 0, isSet };
+      g.price += w.price; g.n += w.n; byId.set(id, g);
+    }
+    for (const [id, w] of byId) {
+      const it = S.items[id];
+      const isSet = w.isSet;
+      it.bought = { date, price: w.price, episodes: isSet ? (it.episodes != null && !it.options ? it.episodes : null) : w.n, lines: w.n };
+      it.priceEdited = true; applyMode(it);
+      if (!it.sources.includes('purchase')) it.sources.push('purchase');
+      S.plan[id] = { cat: 'buy', date };
+      if (it.md === true) { mdSum += w.price; md++; } else other++;
+    }
+    // 리디에서 확인한 마크다운 금액과 차이 보정
+    const conf = P.toNum($('#buyImpMd').value);
+    const adjId = 'adj:' + date;
+    delete S.items[adjId]; delete S.plan[adjId];
+    const allMd = sumPrice(planItems('buy').filter((x) => x.plan.date === date && x.md === true && !String(x.id).startsWith('adj:')));
+    let adjTxt = '';
+    if (conf && conf !== allMd) {
+      S.items[adjId] = { id: adjId, title: `${C.md(date)} 확인 금액 보정`, author: '', genre: '(보정)', price: conf - allMd, episodes: 0, subGenre: '', unit: '', mdLabel: '', options: null, buyMode: 'all', md: true, sources: ['purchase'], added: Date.now(), bought: { date, price: conf - allMd, episodes: 0 } };
+      S.plan[adjId] = { cat: 'buy', date };
+      adjTxt = ` · 확인 금액과 차이 ${won(conf - allMd)} 보정`;
+    }
+    save();
+    $('#buyImpMsg').innerHTML = `<span class="ok">${C.md(date)} 구매 ${byId.size}작품 반영 · 마크다운 ${md}작품 ${won(mdSum)}${other ? ` · 마크다운 아님 ${other}작품` : ''}${adjTxt}</span>`;
+    $('#buyImpText').value = '';
+    replan();
+  }
+
   // ---------- 검색 ----------
   function localSearch(q) {
     const t = normT(q);
@@ -285,7 +362,7 @@
         <td><input type="checkbox" data-sel="wish" data-id="${h(it.id)}" aria-label="선택" ${sel.wish.has(it.id) ? 'checked' : ''}></td>
         <td><div>${h(it.title)}</div><div class="sub">${h(sub)}</div></td>
         <td>${h(it.genre)}${it.subGenre ? `<div class="sub">${h(it.subGenre)}</div>` : ''}</td>
-        <td class="num">${won(it.price)}${buyModeSel(it) ? `<div>${buyModeSel(it)}</div>` : ''}</td>
+        <td class="num">${won(it.price)}${it.bought ? `<div class="sub ok">구매 완료 ${C.md(it.bought.date)}</div>` : buyModeSel(it) ? `<div>${buyModeSel(it)}</div>` : ''}</td>
         <td>${mdTag(it.md)}${it.mdLabel ? `<span class="tag">${h(it.mdLabel)}</span>` : ''}${lists.map((l) => `<span class="tag cat">${h(listName(l))}</span>`).join('')}${S.plan[it.id] ? `<div class="sub planned">구매 예정 · ${catName(S.plan[it.id].cat)}</div>` : ''}</td>
         <td>${it.sources.map((s) => `<span class="tag">${SRC_NAMES[s] || s}</span>`).join('')}</td></tr>`;
       }).join('')
@@ -363,6 +440,16 @@
   // 합산되는 날(예: 12/25 → 12/24)은 앞 날짜로 계산
   const mergeTo = (d) => ((EVENTS.mergeDays || {})[d] || d);
   const buyDays = (from, to) => C.dateRange(from, to).filter((d) => mergeTo(d) === d);
+  // 달성 완료로 표시한 이벤트: 최고 구간으로 보고 더 채우지 않음
+  const isDone = (r) => !!(S.done && S.done[r.id]);
+  function evalAll(purchases, period, base) {
+    return C.evaluate(RULES, purchases, period, base).map((e) => {
+      if (!isDone(e.rule)) return e;
+      const top = e.rule.tiers.length - 1, tp = e.rule.tiers[top];
+      const buckets = e.buckets.map((b, i) => (i ? { ...b, points: 0, next: null } : { ...b, tierIdx: top, points: tp.points != null ? tp.points : b.points, next: null, done: true }));
+      return { ...e, buckets, points: buckets.reduce((a, b) => a + b.points, 0) };
+    });
+  }
   const evPoints = (evals) => evals.reduce((a, e) => a + e.points, 0);
   const dayRuleDates = (conf) => new Set(RULES.filter((r) => (r.aggregate === 'day' || r.eventId === 'today' || r.slot) && (conf == null || !!r.confirmed === conf)).flatMap((r) => (r.slot ? C.dateRange(r.slot.start, r.slot.end) : C.dateRange(r.start, r.end))));
   // 그날 적용되는 오늘의 혜택 요약
@@ -386,11 +473,11 @@
     const none = days.filter((d) => !confD.includes(d) && !estD.includes(d) && !infoD.includes(d));
     warns.push(`오늘의 혜택: ${confD.length ? confD.map(C.md).join(', ') + ' 확정' : '확정 없음'}${estD.length ? ` · ${estD.map((d) => C.md(d).replace(/\(.\)/, '')).join(', ')}는 작년 기준 추정` : ''}${none.length ? ` · ${none.map((d) => C.md(d).replace(/\(.\)/, '')).join(', ')}는 정보 없음` : ''}`);
 
-    const res = C.optimize(RULES, fixed, flex, days, { timeMs: timeMs || 400 });
+    const res = C.optimize(RULES.filter((r) => !isDone(r)), fixed, flex, days, { timeMs: timeMs || 400 });
     const planned = flex.map((it, i) => ({ item: it, date: res.assign[i], fixed: false })).filter((p) => p.date);
     const all = [...fixed, ...planned];
-    const evals = C.evaluate(RULES, all, period, base);
-    const naive = days.length ? evPoints(C.evaluate(RULES, [...fixed, ...flex.map((it) => ({ item: it, date: days[0] }))], period, base)) : 0;
+    const evals = evalAll(all, period, base);
+    const naive = days.length ? evPoints(evalAll([...fixed, ...flex.map((it) => ({ item: it, date: days[0] }))], period, base)) : 0;
     const assignById = {};
     planned.forEach((p) => (assignById[p.item.id] = p.date));
     lastCalc = { base, all, fixed, planned, evals, naive, warns, assignById, total: evPoints(evals) };
@@ -425,7 +512,7 @@
         let best = null;
         const gains = [];
         for (const d of ds) {
-          const ev2 = C.evaluate(RULES, [...all, { item: fake, date: d }], period, base);
+          const ev2 = evalAll([...all, { item: fake, date: d }], period, base);
           const gain = evPoints(ev2) - total;
           gains.push(gain);
           if (!best || gain > best.gain) best = { d, gain, ev2 };
@@ -515,12 +602,13 @@
         for (const b of bs) {
           const goal = b.next ? b.next.min : top;
           let nextTxt;
-          if (!b.next) nextTxt = '<span class="ok">최대 구간</span>';
+          if (b.done) nextTxt = '<span class="ok">달성 완료(직접 확인)</span>';
+          else if (!b.next) nextTxt = '<span class="ok">최대 구간</span>';
           else if (!b.actionable) nextTxt = '<span class="muted">기간 지남</span>';
           else nextTxt = `${b.key === '*' ? (b.availFrom === r.end ? C.md(r.end) : `${C.md(b.availFrom)}~${C.md(r.end)}`) + ' ' : ''}${r.list ? h(targetName(r)) + ' ' : ''}<b>${fmtU(r, b.next.gap)}</b> 더 → <span class="ok">+${pt(b.next.add)}</span>`;
           html += `<tr class="${b.actionable ? '' : 'past'}"><td>${b.key === '*' ? `${C.md(r.start)} ~ ${C.md(r.end)}${!one ? ' ' + h(targetName(r)) : ''}` : `${C.md(b.key)} ${h(targetName(r))}`}${!one && !r.confirmed ? ' <span class="tag q">추정</span>' : ''}${!one ? `<div class="sub">${h(tiersTxt(r))}</div>` : ''}</td>
             <td>${fmtU(r, b.sum).replace(/[원화]$/, '')} / ${fmtU(r, goal)}<span class="bar"><i style="width:${Math.min(100, b.sum / goal * 100)}%"></i></span></td>
-            <td>${b.tierIdx >= 0 ? `${b.tierIdx + 1}구간` : '-'}</td><td class="num"><b>${pt(b.points)}</b></td><td>${nextTxt}</td></tr>`;
+            <td>${b.tierIdx >= 0 ? `${b.tierIdx + 1}구간` : '-'}</td><td class="num"><b>${pt(b.points)}</b></td><td>${nextTxt}${e.buckets.length === 1 ? `<button class="donebtn ${isDone(r) ? 'on' : ''}" data-done="${h(r.id)}" title="리디에서 이 구간을 다 채운 걸 확인했으면 눌러 주세요">${isDone(r) ? '✓ 달성 완료' : '달성 완료 표시'}</button>` : ''}</td></tr>`;
         }
       }
       html += '</tbody></table></div></div>';
@@ -626,6 +714,14 @@
       sel.plan.forEach((id) => (S.plan[id].cat = to));
       toast(`${sel.plan.size}종 → ${catName(to)}` + (to === 'buy' ? ' (구매일을 설정하세요)' : ''));
       sel.plan.clear(); replan();
+    });
+    $('#buyImpDate').value = clampDate(todayKST());
+    $('#btnBuyImp').onclick = () => importPurchases($('#buyImpText').value);
+    $('#buyImpFile').onchange = async (e) => { const f = e.target.files[0]; if (!f) return; importPurchases(await f.text()); e.target.value = ''; };
+    $('#calcEvents').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-done]'); if (!b) return;
+      S.done = S.done || {}; if (S.done[b.dataset.done]) delete S.done[b.dataset.done]; else S.done[b.dataset.done] = true;
+      replan();
     });
     $('#btnSetDate').onclick = () => {
       const d = $('#planDate').value; if (!d || !sel.plan.size) return;
