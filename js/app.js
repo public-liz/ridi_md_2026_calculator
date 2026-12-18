@@ -51,6 +51,7 @@
   async function init() {
     await loadEvents();
     await loadBaseData();
+    itemsArr().forEach(defaultBuyMode); save();
     bind();
     switchTab(S.ui.tab || 'wish');
     renderAll();
@@ -92,6 +93,12 @@
     if (PART_BASE_T.has(t)) return true;
     return Object.values(PART).some((p) => normT(p.title) === t);
   }
+  // 할인 구간이 있는 작품은 기본을 '할인구간'으로 (사용자가 직접 고른 경우는 유지)
+  function defaultBuyMode(it) {
+    const x = it.options && it.options.md;
+    if (!x || it.buyModeSet || it.buyMode === 'md') return;
+    it.buyMode = 'md'; it.price = x.price; it.episodes = x.episodes;
+  }
   function upsert(b, source) {
     let id = b.id || 't:' + normT(b.title);
     if (!b.id) {
@@ -104,16 +111,20 @@
         id, title: b.title, author: b.author || '', genre: b.genre || '', price: b.price != null ? b.price : null,
         episodes: b.episodes != null ? b.episodes : null,
         subGenre: b.subGenre || '', unit: b.unit || '', mdLabel: b.mdLabel || '', options: b.options || null, buyMode: 'all',
+        buyModeSet: false,
         md: b.md === true || isParticipant(b) ? true : b.md === false ? false : null,
         sources: [source], added: Date.now()
       };
+      defaultBuyMode(S.items[id]);
       return 'new';
     }
     for (const k of ['author', 'genre']) if (!cur[k] && b[k]) cur[k] = b[k];
     if (b.price != null && !cur.priceEdited) cur.price = b.price;
+    if (cur.options && cur.options[cur.buyMode] && !cur.priceEdited) { cur.price = cur.options[cur.buyMode].price; cur.episodes = cur.options[cur.buyMode].episodes; }
     if (b.episodes != null && cur.episodes == null) cur.episodes = b.episodes;
     for (const k of ['subGenre', 'unit', 'mdLabel', 'options']) if (!cur[k] && b[k]) cur[k] = b[k];
     if (b.md === true || isParticipant(b)) cur.md = true;
+    defaultBuyMode(cur);
     if (!cur.sources.includes(source)) cur.sources.push(source);
     return 'upd';
   }
@@ -246,18 +257,17 @@
       (list.length ? list.map((it) => `<tr class="${sel.wish.has(it.id) ? 'sel' : ''}">
         <td><input type="checkbox" data-sel="wish" data-id="${h(it.id)}" ${sel.wish.has(it.id) ? 'checked' : ''}></td>
         <td>${h(it.title)}<div class="muted small">${h(it.author)}</div></td>
-        <td><input class="inl" list="genreList" data-edit="genre" data-id="${h(it.id)}" value="${h(it.genre)}">${it.subGenre ? `<div class="muted small">${h(it.subGenre)}</div>` : ''}</td>
-        <td class="num"><input class="inl price" type="number" data-edit="price" data-id="${h(it.id)}" value="${it.price != null ? it.price : ''}">${buyModeSel(it)}</td>
-        <td class="num"><input class="inl price" type="number" placeholder="화" data-edit="episodes" data-id="${h(it.id)}" value="${it.episodes != null ? it.episodes : ''}"></td>
+        <td>${h(it.genre)}${it.subGenre ? `<div class="muted small">${h(it.subGenre)}</div>` : ''}</td>
+        <td class="num">${won(it.price)}${buyModeSel(it)}</td>
+        <td class="num">${it.episodes != null ? Number(it.episodes).toLocaleString('ko-KR') + h(it.unit || '화') : '-'}</td>
         <td>${mdTag(it.md === true ? true : inListsOf(it).length ? 'list' : it.md)}${it.mdLabel ? `<span class="tag">${h(it.mdLabel)}</span>` : ''}${inListsOf(it).map((l) => `<span class="tag cat">${h(listName(l))}</span>`).join('')}</td>
         <td>${it.sources.map((s) => `<span class="tag">${SRC_NAMES[s] || s}</span>`).join('')}</td>
         <td>${S.plan[it.id] ? `<span class="tag cat">${catName(S.plan[it.id].cat)}</span>` : ''}</td></tr>`).join('')
         : '<tr><td colspan="8" class="muted">작품이 없습니다. 위에서 불러오거나 검색해 추가하세요.</td></tr>') + '</tbody>';
     $('#wishSelInfo').textContent = `${sel.wish.size}개 선택`;
-    $('#wishTargetCat').innerHTML = CATS.map((c) => `<option value="${c.k}" ${c.k === 'consider' ? 'selected' : ''}>→ ${c.n}</option>`).join('');
+    $('#wishAddBtns').innerHTML = CATS.map((c) => `<button data-addcat="${c.k}" class="${c.k === 'confirm' ? 'primary' : 'ghost'}" ${sel.wish.size ? '' : 'disabled'}>${c.n}</button>`).join('');
   }
-  function addToPlan() {
-    const cat = $('#wishTargetCat').value;
+  function addToPlan(cat) {
     const ids = [...sel.wish];
     const bad = ids.filter((id) => !addable(S.items[id]));
     let n = 0;
@@ -465,11 +475,11 @@
         save(); lastCalc = null; renderPlan();
       } else if (t.dataset.buymode) {
         const it = S.items[t.dataset.buymode], x = it.options[t.value];
-        if (x) { it.buyMode = t.value; it.price = x.price; it.episodes = x.episodes; it.priceEdited = false; }
+        if (x) { it.buyMode = t.value; it.buyModeSet = true; it.price = x.price; it.episodes = x.episodes; it.priceEdited = false; }
         save(); lastCalc = null; renderWish(); renderPlan();
       } else if (t.dataset.pdate) { S.plan[t.dataset.pdate].date = t.value; save(); lastCalc = null; renderPlan(); }
     });
-    $('#btnAddPlan').onclick = addToPlan;
+    $('#wishAddBtns').addEventListener('click', (e) => { const b = e.target.closest('[data-addcat]'); if (b) addToPlan(b.dataset.addcat); });
     $('#btnDelWish').onclick = () => {
       if (!sel.wish.size || !confirm(`${sel.wish.size}종을 삭제할까요? (구매 예정 목록에서도 빠집니다)`)) return;
       sel.wish.forEach((id) => { delete S.items[id]; delete S.plan[id]; }); sel.wish.clear(); save(); renderAll();
