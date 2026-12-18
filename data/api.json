@@ -1,0 +1,11 @@
+{
+  "note": "url이 비어 있으면 버튼이 비활성. {q}는 검색어로 치환됩니다.",
+  "sources": {
+    "cart": { "label": "카트", "url": "" },
+    "interest": { "label": "관심작품", "url": "" },
+    "wishlist": { "label": "위시리스트", "url": "" },
+    "markdown": { "label": "마크다운 참여작", "url": "" },
+    "search": { "label": "검색 결과", "url": "" }
+  },
+  "searchPage": "https://ridibooks.com/search?q={q}"
+}
