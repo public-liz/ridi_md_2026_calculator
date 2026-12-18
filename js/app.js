@@ -10,6 +10,9 @@
   // ---------- 상태 ----------
   let S = load();
   let PART = loadPart(); // id -> {title,author,genre,price}
+  const LS_LISTS = 'ridiMd.eventLists.v1';
+  let EL = (() => { try { return JSON.parse(localStorage.getItem(LS_LISTS) || '{}'); } catch (e) { return {}; } })(); // listId -> {key: title}
+  const saveLists = () => { try { localStorage.setItem(LS_LISTS, JSON.stringify(EL)); } catch (e) { toast('대상 목록 저장 실패'); } };
   let EVENTS = null, API = null, RULES = [];
   const sel = { wish: new Set(), plan: new Set() };
   let searchCands = [];
@@ -20,6 +23,13 @@
   }
   function loadPart() { try { return JSON.parse(localStorage.getItem(LS_PART) || '{}'); } catch (e) { return {}; } }
   function save() { localStorage.setItem(LS, JSON.stringify(S)); }
+  // 이벤트별 대상 작품 목록에 들어 있는지
+  function inListsOf(it) {
+    const t = normT(it.title);
+    return Object.keys(EL).filter((l) => (it.id && EL[l][it.id] != null) || Object.values(EL[l]).some((x) => normT(x) === t));
+  }
+  const listName = (l) => ((EVENTS && EVENTS.lists) || []).find((x) => x.id === l)?.name || l;
+  const addable = (it) => it.md === true || inListsOf(it).length > 0;
   function savePart() {
     try { localStorage.setItem(LS_PART, JSON.stringify(PART)); } catch (e) { toast('참여작 목록이 너무 커서 저장 실패 (이번 접속 동안만 유지)'); }
   }
@@ -100,13 +110,23 @@
       return `<button class="ghost" data-open="${k}" ${u ? '' : 'disabled title="설정에서 API 주소를 입력하세요"'}>${SRC_NAMES[k]} API 열기</button>`;
     }).join('');
     $('#importSource').innerHTML = ['cart', 'interest', 'wishlist', 'markdown', 'manual']
-      .map((k) => `<option value="${k}">${k === 'markdown' ? '마크다운 참여작 목록' : SRC_NAMES[k]}</option>`).join('');
+      .map((k) => `<option value="${k}">${k === 'markdown' ? '마크다운 참여작 목록' : SRC_NAMES[k]}</option>`).join('') +
+      ((EVENTS && EVENTS.lists) || []).map((l) => `<option value="list:${h(l.id)}">${h(l.name)} 목록</option>`).join('');
   }
   function doImport() {
     const text = $('#importText').value;
     const src = $('#importSource').value;
     const { books, mode } = P.parse(text, src);
     if (!books.length) { $('#importMsg').innerHTML = '<span class="warn">작품을 찾지 못했습니다. 응답 형식을 알려주시면 전용 파서를 추가하겠습니다.</span>'; return; }
+    if (src.startsWith('list:')) {
+      const l = src.slice(5);
+      EL[l] = EL[l] || {};
+      for (const b of books) EL[l][b.id || 't:' + normT(b.title)] = b.title;
+      saveLists();
+      const hit = itemsArr().filter((it) => inListsOf(it).includes(l)).length;
+      $('#importMsg').innerHTML = `<span class="ok">${h(listName(l))} ${books.length}종 저장 (총 ${Object.keys(EL[l]).length}종). 원하는 작품 중 ${hit}종이 대상.</span>`;
+      $('#importText').value = ''; renderAll(); return;
+    }
     if (src === 'markdown') {
       for (const b of books) {
         const id = b.id || 't:' + normT(b.title);
@@ -210,7 +230,7 @@
         <td><input class="inl" list="genreList" data-edit="genre" data-id="${h(it.id)}" value="${h(it.genre)}"></td>
         <td class="num"><input class="inl price" type="number" data-edit="price" data-id="${h(it.id)}" value="${it.price != null ? it.price : ''}"></td>
         <td class="num"><input class="inl price" type="number" placeholder="화" data-edit="episodes" data-id="${h(it.id)}" value="${it.episodes != null ? it.episodes : ''}"></td>
-        <td><a href="#" data-togglemd="${h(it.id)}">${mdTag(it.md)}</a></td>
+        <td><a href="#" data-togglemd="${h(it.id)}">${mdTag(it.md)}</a>${inListsOf(it).map((l) => `<span class="tag cat">${h(listName(l))}</span>`).join('')}</td>
         <td>${it.sources.map((s) => `<span class="tag">${SRC_NAMES[s] || s}</span>`).join('')}</td>
         <td>${S.plan[it.id] ? `<span class="tag cat">${catName(S.plan[it.id].cat)}</span>` : ''}</td></tr>`).join('')
         : '<tr><td colspan="8" class="muted">작품이 없습니다. 위에서 불러오거나 검색해 추가하세요.</td></tr>') + '</tbody>';
@@ -220,19 +240,19 @@
   function addToPlan() {
     const cat = $('#wishTargetCat').value;
     const ids = [...sel.wish];
-    const bad = ids.filter((id) => S.items[id].md !== true);
+    const bad = ids.filter((id) => !addable(S.items[id]));
     let n = 0;
     for (const id of ids) {
-      if (S.items[id].md !== true) continue;
+      if (!addable(S.items[id])) continue;
       if (!S.plan[id]) { S.plan[id] = { cat, date: '' }; n++; }
     }
     sel.wish.clear(); save(); renderAll();
-    toast(`${n}종 추가` + (bad.length ? ` · 마크다운 대상이 아닌(또는 미확인) ${bad.length}종은 제외` : ''));
+    toast(`${n}종 추가` + (bad.length ? ` · 마크다운·이벤트 대상이 아닌 ${bad.length}종은 제외` : ''));
   }
 
   // ---------- ② 구매 예정 ----------
   function planItems(cat) {
-    return Object.entries(S.plan).filter(([id, p]) => S.items[id] && (!cat || p.cat === cat)).map(([id, p]) => ({ ...S.items[id], plan: p }));
+    return Object.entries(S.plan).filter(([id, p]) => S.items[id] && (!cat || p.cat === cat)).map(([id, p]) => ({ ...S.items[id], inLists: inListsOf(S.items[id]), plan: p }));
   }
   const sumPrice = (arr) => arr.reduce((a, x) => a + (Number(x.price) || 0), 0);
   function renderPlan() {

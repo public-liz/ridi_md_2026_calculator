@@ -87,12 +87,10 @@
           "aggregate": "period",
           "unit": "episodes",
           "target": {
-            "genres": [
-              "BL전체"
-            ],
+            "list": "bl-knit",
+            "listName": "뜨개 대상작",
             "markdownOnly": false
           },
-          "targetNote": "대상 작품 목록 미확인 → 임시로 BL 전체로 계산",
           "tiers": [
             {
               "min": 50,
@@ -150,9 +148,48 @@
     {
       "id": "15ya",
       "name": "십오야",
-      "note": "정보 대기 중",
+      "note": "쿠폰·리디포인트를 제외한 결제금액 기간 누적(리디캐시 충전 제외, 선물은 받는 사람 금액) · 매월 29일 18시 지급, 다음 달 13일 자정까지 사용 · 기간은 확인 필요(임시 12/15~12/21)",
       "confirmed": false,
-      "rules": []
+      "rules": [
+        {
+          "id": "15ya-period",
+          "label": "기간 누적",
+          "start": "2026-12-15",
+          "end": "2026-12-21",
+          "aggregate": "period",
+          "target": {
+            "genres": [],
+            "markdownOnly": false
+          },
+          "tiers": [
+            {
+              "min": 10000,
+              "points": 500
+            },
+            {
+              "min": 20000,
+              "points": 1000
+            },
+            {
+              "min": 30000,
+              "points": 1500
+            },
+            {
+              "min": 40000,
+              "points": 2000
+            },
+            {
+              "min": 50000,
+              "points": 2500
+            },
+            {
+              "min": 100000,
+              "points": 5000
+            }
+          ]
+        }
+      ],
+      "requires": "‘쿠폰&포인트 즉시받기’ 버튼 클릭"
     },
     {
       "id": "belcance",
@@ -167,9 +204,8 @@
           "end": "2026-12-21",
           "aggregate": "period",
           "target": {
-            "genres": [
-              "BL웹툰"
-            ],
+            "list": "belcance",
+            "listName": "벨캉스 대상작(BL웹툰)",
             "markdownOnly": false
           },
           "tiers": [
@@ -197,6 +233,16 @@
         }
       ],
       "requires": "이벤트 페이지에서 ‘벨캉스 체크인’"
+    }
+  ],
+  "lists": [
+    {
+      "id": "bl-knit",
+      "name": "BL 포인트 뜨개 대상작"
+    },
+    {
+      "id": "belcance",
+      "name": "벨캉스 대상작"
     }
   ]
 }

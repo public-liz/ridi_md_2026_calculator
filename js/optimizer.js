@@ -37,6 +37,7 @@
           genres: expandGenres(t.genres, cfg.genreGroups),
           exGenres: expandGenres(t.excludeGenres, cfg.genreGroups),
           bookIds: (t.bookIds || []).map(String),
+          list: t.list || '',
           markdownOnly: t.markdownOnly !== false,
           targetText: describeTarget(t) + (r.targetNote ? ` (${r.targetNote})` : '')
         });
@@ -46,6 +47,7 @@
   }
 
   function describeTarget(t) {
+    if (t.list) return `${t.listName || '이벤트 대상 작품'}`;
     if (t.bookIds && t.bookIds.length) return `지정 작품 ${t.bookIds.length}종`;
     let s = t.genres && t.genres.length ? t.genres.join('·') : '전체 참여작';
     if (t.excludeGenres && t.excludeGenres.length) s += ` (제외: ${t.excludeGenres.join('·')})`;
@@ -57,6 +59,7 @@
 
   function matchRule(r, item) {
     if (r.markdownOnly && item.md !== true) return false;
+    if (r.list && !(item.inLists || []).includes(r.list)) return false;
     if (r.bookIds.length) return r.bookIds.includes(String(item.id));
     const g = norm(item.genre);
     if (r.genres.size && !r.genres.has(g)) return false;
