@@ -63,6 +63,20 @@
       options: allOpt ? { all: allOpt, md: mdOpt } : null
     };
   }
+  // 수집 스크립트(tools/collect-markdown.js) 결과 / 저장소 data 파일
+  function fromCompact(c, md) {
+    const b = {
+      id: c.i, title: c.t, author: c.a || '', genre: c.g || '', subGenre: c.s || '', tab: c.tab || '',
+      price: c.p != null ? c.p : null, episodes: c.e != null ? c.e : null, unit: c.u || '',
+      md, mdLabel: c.l || '', options: null
+    };
+    if (c.e != null) b.options = { all: { price: b.price, episodes: c.e }, md: c.me ? { price: c.mp, episodes: c.me } : null };
+    return b;
+  }
+  ADAPTERS.push(function compactFile(json) {
+    if (!json || json.format !== 'ridi-md-compact') return null;
+    return (json.books || []).map((c) => fromCompact(c, json.list ? null : true));
+  });
   ADAPTERS.push(function ridiGraphql(json) {
     const out = [];
     (function w(n, parent, d) {
@@ -214,5 +228,5 @@
     return { books: dedupe(parseText(text)), mode: 'text' };
   }
 
-  window.RidiParsers = { parse, ADAPTERS, toNum };
+  window.RidiParsers = { parse, ADAPTERS, toNum, fromCompact };
 })();

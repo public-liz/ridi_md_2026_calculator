@@ -51,6 +51,7 @@
   async function init() {
     try { API = await fetchJSON('data/api.json'); } catch (e) { API = { sources: {}, searchPage: 'https://ridibooks.com/search?q={q}' }; }
     await loadEvents();
+    await loadBaseData();
     bind();
     switchTab(S.ui.tab || 'wish');
     renderAll();
@@ -70,13 +71,27 @@
   const searchPageUrl = () => (S.apiOverride.searchPage != null ? S.apiOverride.searchPage : API.searchPage || '');
 
   // ---------- 작품 병합 ----------
-  function isParticipant(b) {
-    if (b.id && PART[b.id]) return true;
-    if (!b.id || !Object.keys(PART).length) {
-      const t = normT(b.title);
-      return Object.values(PART).some((p) => normT(p.title) === t);
+  // 저장소 data/markdown.json(수집 스크립트 결과)에서 읽은 참여작. localStorage에는 넣지 않는다
+  let PART_BASE = {}, PART_BASE_T = new Set();
+  async function loadBaseData() {
+    try {
+      const j = await fetchJSON('data/markdown.json');
+      for (const c of j.books || []) { const { id, ...rest } = P.fromCompact(c, true); PART_BASE[id] = rest; PART_BASE_T.add(normT(rest.title)); }
+    } catch (e) { /* 파일 없음 */ }
+    for (const l of (EVENTS.lists || [])) {
+      try {
+        const j = await fetchJSON(`data/lists/${l.id}.json`);
+        EL[l.id] = EL[l.id] || {};
+        for (const c of j.books || []) { const { id, md, ...rest } = P.fromCompact(c, null); if (!(id in EL[l.id])) EL[l.id][id] = rest; }
+      } catch (e) { /* 파일 없음 */ }
     }
-    return false;
+  }
+  const partCount = () => Object.keys(PART).length + Object.keys(PART_BASE).filter((k) => !PART[k]).length;
+  function isParticipant(b) {
+    if (b.id && (PART[b.id] || PART_BASE[b.id])) return true;
+    const t = normT(b.title);
+    if (PART_BASE_T.has(t)) return true;
+    return Object.values(PART).some((p) => normT(p.title) === t);
   }
   function upsert(b, source) {
     let id = b.id || 't:' + normT(b.title);
@@ -159,7 +174,8 @@
     const res = [];
     const seen = new Set();
     const hit = (p) => normT(p.title).includes(t) || normT(p.author).includes(t);
-    for (const [id, p] of Object.entries(PART)) {
+    for (const [id, p] of [...Object.entries(PART), ...Object.entries(PART_BASE)]) {
+      if (seen.has(id)) continue;
       if (hit(p)) { res.push({ id: id.startsWith('t:') ? null : id, ...p, md: true }); seen.add(id); if (res.length >= 50) return res; }
     }
     // 이벤트 대상작 목록(뜨개·벨캉스 등)도 검색
@@ -172,7 +188,7 @@
   }
   function renderSearch() {
     const q = $('#searchQ').value.trim();
-    const nPart = Object.keys(PART).length;
+    const nPart = partCount();
     $('#searchHint').textContent = nPart
       ? `마크다운 참여작 ${nPart.toLocaleString()}종에서 검색합니다. 없으면 ‘리디에서 검색’ 결과를 불러오기 칸에 붙여넣으세요.`
       : '마크다운 참여작 목록을 먼저 불러오면 여기서 바로 검색·대상 여부 확인이 됩니다. (설정 > API 주소)';
@@ -422,7 +438,7 @@
     const rows = Object.entries(API.sources || {}).map(([k, v]) => `<div class="apirow"><label>${h(v.label || k)}</label><input data-api="${k}" value="${h(srcUrl(k))}" placeholder="https://..."></div>`);
     rows.push(`<div class="apirow"><label>검색 페이지</label><input data-api="searchPage" value="${h(searchPageUrl())}"></div>`);
     $('#apiForm').innerHTML = rows.join('');
-    $('#partCount').textContent = `저장된 마크다운 참여작 ${Object.keys(PART).length.toLocaleString()}종`;
+    $('#partCount').textContent = `마크다운 참여작 ${partCount().toLocaleString()}종 (저장소 ${Object.keys(PART_BASE).length.toLocaleString()} + 이 브라우저 ${Object.keys(PART).length.toLocaleString()})`;
   }
 
   // ---------- 렌더/탭 ----------

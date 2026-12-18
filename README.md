@@ -31,3 +31,15 @@
 ## API 응답 파서
 `js/parsers.js`의 범용 파서가 JSON 안의 작품 배열(title/b_id/price/category 등 키)을 자동 탐색합니다.
 API 형식이 정해지면 `ADAPTERS`에 전용 파서를 추가합니다.
+
+## 마크다운 참여작 전체 수집 (tools/collect-markdown.js)
+
+1. 로그인한 브라우저에서 https://ridibooks.com/mega-markdown/2026 → **⚡참여작⚡** 탭을 엽니다.
+2. F12 → Console에 `tools/collect-markdown.js` 내용을 통째로 붙여넣고 Enter
+   (붙여넣기가 막히면 `allow pasting` 입력 후 다시).
+3. 안내가 뜨면 참여작 안의 **다른 장르 탭을 한 번 클릭**합니다. 그 요청을 잡아 13개 탭 전체를 페이지별로 가져옵니다.
+4. 끝나면 `markdown.json`이 다운로드됩니다. 이 파일을 `data/markdown.json`으로 올리면 계산기가 자동으로 읽습니다.
+
+- 쿠키·인증 헤더는 스크립트가 읽거나 저장하지 않습니다. 페이지가 보내는 요청을 그대로 다시 보낼 뿐입니다.
+- 이벤트 대상 목록(BL 포인트 뜨개, 벨캉스)은 `data/lists/<id>.json`에 있으며 자동으로 로드됩니다.
+- 직접 저장한 API 응답 JSON은 `node tools/to-compact.js out.json [--list id] [--tab 이름] 파일...`로 같은 형식으로 변환할 수 있습니다.
