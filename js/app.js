@@ -347,7 +347,9 @@
     return S.baseDate;
   }
   const evPoints = (evals) => evals.reduce((a, e) => a + e.points, 0);
-  const dayRuleDates = () => new Set(RULES.filter((r) => r.aggregate === 'day').flatMap((r) => C.dateRange(r.start, r.end)));
+  const dayRuleDates = (conf) => new Set(RULES.filter((r) => (r.aggregate === 'day' || r.eventId === 'today') && (conf == null || !!r.confirmed === conf)).flatMap((r) => C.dateRange(r.start, r.end)));
+  // 그날 적용되는 오늘의 혜택 요약
+  const todayRulesOn = (d) => RULES.filter((r) => r.eventId === 'today' && r.start <= d && d <= r.end);
   function calc(timeMs) {
     const base = getBaseDate();
     const period = EVENTS.period;
@@ -362,9 +364,9 @@
     if (flex.length && !days.length) warns.push('기준 날짜가 이벤트 기간 이후라 확정 작품을 배치할 수 없습니다.');
     const unconf = [...new Set(RULES.filter((r) => !r.confirmed).map((r) => r.eventName))];
     if (unconf.length) warns.push(`추정치 포함: ${unconf.join(', ')} — 실제 공지와 다를 수 있어요`);
-    const known = [...dayRuleDates()].sort();
-    const later = days.filter((d) => !known.includes(d));
-    if (later.length) warns.push(`오늘의 혜택은 발표된 날짜(${known.map(C.md).join(', ') || '없음'})만 반영 · ${C.md(later[0])} 이후는 발표 전`);
+    const confD = [...dayRuleDates(true)].sort(), estD = [...dayRuleDates(false)].sort();
+    const none = days.filter((d) => !confD.includes(d) && !estD.includes(d));
+    warns.push(`오늘의 혜택: ${confD.length ? confD.map(C.md).join(', ') + ' 확정' : '확정 없음'}${estD.length ? ` · ${estD.map((d) => C.md(d).replace(/\(.\)/, '')).join(', ')}는 작년 기준 추정` : ''}${none.length ? ` · ${none.map((d) => C.md(d).replace(/\(.\)/, '')).join(', ')}는 정보 없음` : ''}`);
 
     const res = C.optimize(RULES, fixed, flex, days, { timeMs: timeMs || 400 });
     const planned = flex.map((it, i) => ({ item: it, date: res.assign[i], fixed: false })).filter((p) => p.date);
@@ -413,8 +415,10 @@
     }
     // 같은 날·같은 조건 중복 제거
     const seen = new Set();
-    return out.sort((a, b) => b.best.gain - a.best.gain || (b.eff || 0) - (a.eff || 0))
-      .filter((x) => { const k = x.when + '|' + x.r.targetText; if (seen.has(k)) return false; seen.add(k); return true; })
+    // 효율(얻는 포인트 ÷ 더 살 금액) 순. 회차 조건은 화당 100원으로 환산해 비교
+    const effOf = (x) => x.best.gain / (x.r.unit === 'episodes' ? x.gap * 100 : x.gap);
+    return out.sort((a, b) => effOf(b) - effOf(a) || b.best.gain - a.best.gain)
+      .filter((x) => { const k = x.when + '|' + x.r.targetText + '|' + x.gap; if (seen.has(k)) return false; seen.add(k); return true; })
       .slice(0, 5);
   }
   function tierReached(ev) {
@@ -470,9 +474,10 @@
       const es = evGroups[ev.id] || [];
       const evPts = evPoints(es);
       const conf = ev.confirmed || (es.length && es.every((e) => e.rule.confirmed));
+      const partConf = !conf && es.some((e) => e.rule.confirmed);
       const tiersTxt = (r) => r.tiers.map((t) => `${tierMin(r, t.min)} ${t.points != null ? pt(t.points) : t.rate + '%'}`).join(' / ');
       const one = es.length === 1 ? es[0].rule : null;
-      html += `<div class="ev"><div class="eh"><h3>${h(ev.name)} <span class="tag ${conf ? 'cat' : 'q'}">${conf ? '확정' : '추정'}</span>
+      html += `<div class="ev"><div class="eh"><h3>${h(ev.name)} <span class="tag ${conf ? 'cat' : 'q'}">${conf ? '확정' : partConf ? '일부 추정' : '추정'}</span>
         ${one ? `<span class="tiers">${one.start === one.end ? C.md(one.start) : C.md(one.start) + '~' + C.md(one.end)} · ${one.aggregate === 'day' ? '당일 합산' : one.unit === 'episodes' ? '유료 회차 누적' : '기간 누적'} · ${h(targetName(one))} · ${h(tiersTxt(one))}</span>` : `<span class="tiers">${es.length ? (es[0].rule.aggregate === 'day' ? '날짜별 · 당일 합산' : '') : ''}</span>`}</h3><b>${pt(evPts)}</b></div>`;
       if (ev.requires || (one && one.requires)) html += `<p class="req">참여 조건: ${h(ev.requires || one.requires)}</p>`;
       if (ev.note) html += `<details class="small"><summary>자세히</summary><div class="muted">${h(ev.note)}</div></details>`;
@@ -488,7 +493,7 @@
           if (!b.next) nextTxt = '<span class="ok">최대 구간</span>';
           else if (!b.actionable) nextTxt = '<span class="muted">기간 지남</span>';
           else nextTxt = `${b.key === '*' ? (b.availFrom === r.end ? C.md(r.end) : `${C.md(b.availFrom)}~${C.md(r.end)}`) + ' ' : ''}${r.list ? h(targetName(r)) + ' ' : ''}<b>${fmtU(r, b.next.gap)}</b> 더 → <span class="ok">+${pt(b.next.add)}</span>`;
-          html += `<tr class="${b.actionable ? '' : 'past'}"><td>${b.key === '*' ? `${C.md(r.start)} ~ ${C.md(r.end)}` : `${C.md(b.key)} ${h(targetName(r))}`}${!one ? `<div class="sub">${h(tiersTxt(r))}</div>` : ''}</td>
+          html += `<tr class="${b.actionable ? '' : 'past'}"><td>${b.key === '*' ? `${C.md(r.start)} ~ ${C.md(r.end)}${!one ? ' ' + h(targetName(r)) : ''}` : `${C.md(b.key)} ${h(targetName(r))}`}${!one && !r.confirmed ? ' <span class="tag q">추정</span>' : ''}${!one ? `<div class="sub">${h(tiersTxt(r))}</div>` : ''}</td>
             <td>${fmtU(r, b.sum).replace(/[원화]$/, '')} / ${fmtU(r, goal)}<span class="bar"><i style="width:${Math.min(100, b.sum / goal * 100)}%"></i></span></td>
             <td>${b.tierIdx >= 0 ? `${b.tierIdx + 1}구간` : '-'}</td><td class="num"><b>${pt(b.points)}</b></td><td>${nextTxt}</td></tr>`;
         }
@@ -502,7 +507,7 @@
     for (const p of all) (byDay[p.date] = byDay[p.date] || []).push(p);
     const dayPts = {};
     for (const e of evals) if (e.rule.aggregate === 'day') for (const b of e.buckets) dayPts[b.key] = (dayPts[b.key] || 0) + b.points;
-    const known = dayRuleDates();
+    const dayInfo = (d) => todayRulesOn(d).map((r) => `<div class="sub">오늘의 혜택${r.aggregate === 'day' ? '' : '(' + C.md(r.start).replace(/\(.\)/, '') + '~' + C.md(r.end).replace(/\(.\)/, '') + ' 합산)'} · ${h(targetName(r))} ${r.tiers.map((t) => tierMin(r, t.min) + ' ' + pt(t.points)).join(' / ')}${r.confirmed ? '' : ' <span class="tag q">추정</span>'}</div>`).join('');
     const dates = [...new Set([...C.dateRange(period.start, period.end), ...Object.keys(byDay)])].sort();
     const hidden = [];
     const rows = dates.map((d) => {
@@ -510,14 +515,14 @@
       const locked = d < base;
       if (locked && !ps.length) { hidden.push(C.md(d)); return ''; }
       const amt = sumPrice(ps.map((p) => p.item));
-      if (!ps.length) return `<tr><th scope="row">${C.md(d)}</th><td class="muted">구매 없음${known.has(d) ? '' : ' · 혜택 발표 전'}</td><td class="num">-</td><td class="num">-</td></tr>`;
+      if (!ps.length) return `<tr><th scope="row">${C.md(d)}</th><td><span class="muted">구매 없음${todayRulesOn(d).length ? '' : ' · 오늘의 혜택 정보 없음'}</span>${dayInfo(d)}</td><td class="num">-</td><td class="num">-</td></tr>`;
       const g = {};
       ps.forEach((p) => (g[genreOf(p.item)] = (g[genreOf(p.item)] || 0) + 1));
       const sumTxt = Object.entries(g).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${h(k)} ${n}`).join(' · ');
       const names = ps.map((p) => h(p.item.title)).join(', ');
       const works = ps.length > 4 ? `<details><summary><b>${sumTxt}</b> <span class="daynames">(${ps.length}종)</span></summary><div class="daynames">${names}</div></details>` : `<b>${sumTxt}</b> <span class="daynames">${names}</span>`;
       const p = dayPts[d] || 0;
-      return `<tr class="${locked ? 'locked' : ''}"><th scope="row">${C.md(d)}${d < period.start || d > period.end ? ' <span class="tag q">기간 외</span>' : ''}</th><td>${works}</td><td class="num">${won(amt)}</td><td class="num"><b class="${p && !locked ? 'accent' : ''}">${p ? pt(p) : '-'}</b></td></tr>`;
+      return `<tr class="${locked ? 'locked' : ''}"><th scope="row">${C.md(d)}${d < period.start || d > period.end ? ' <span class="tag q">기간 외</span>' : ''}</th><td>${works}${locked ? '' : dayInfo(d)}</td><td class="num">${won(amt)}</td><td class="num"><b class="${p && !locked ? 'accent' : ''}">${p ? pt(p) : '-'}</b></td></tr>`;
     }).join('');
     $('#calcDays').innerHTML = `<thead><tr><th style="width:13%">날짜</th><th>작품</th><th class="num" style="width:16%">금액</th><th class="num" style="width:16%">적립</th></tr></thead><tbody>${rows}</tbody>`;
     const periodPts = evPoints(evals.filter((e) => e.rule.aggregate !== 'day'));
