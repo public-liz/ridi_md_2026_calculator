@@ -23,36 +23,25 @@
   <section id="tab-wish" class="tab">
     <div class="grid2">
       <div class="card">
-        <h2>불러오기</h2>
-        <p class="muted small">① 버튼으로 리디 API를 새 탭에서 열고(로그인 상태 필요) ② 화면 내용을 전체 복사해 ③ 아래에 붙여넣으세요.</p>
-        <div class="row" id="importButtons"></div>
-        <textarea id="importText" rows="6" placeholder="API 응답(JSON) 또는 '제목 [탭] 장르 [탭] 가격' 형식 텍스트"></textarea>
+        <h2>관심작품 불러오기</h2>
+        <p class="muted small">관심작품 데이터(JSON) 파일을 고르거나 내용을 붙여넣으세요. 마크다운 참여작·이벤트 대상작과 일치하는 작품만 목록에 추가됩니다.</p>
+        <div class="row wrap">
+          <label class="filebtn">파일 선택 <input id="interestFile" type="file" accept=".json,application/json" multiple></label>
+        </div>
+        <textarea id="importText" rows="5" placeholder="관심작품 응답 JSON 붙여넣기"></textarea>
         <div class="row">
-          <label>출처 <select id="importSource"></select></label>
-          <button id="btnClipboard" class="ghost">클립보드에서 붙여넣기</button>
           <button id="btnImport" class="primary">불러오기</button>
         </div>
         <div id="importMsg" class="small"></div>
       </div>
 
       <div class="card">
-        <h2>작품 검색</h2>
+        <h2>마크다운 참여작에서 추가</h2>
         <div class="row">
-          <input id="searchQ" type="search" placeholder="제목 / 작가">
-          <button id="btnSearchRidi" class="ghost">리디에서 검색</button>
+          <input id="searchQ" type="search" placeholder="마크다운 참여작에서 제목 / 작가 검색">
         </div>
         <p class="muted small" id="searchHint"></p>
         <div id="searchResults" class="list"></div>
-        <details>
-          <summary>직접 추가</summary>
-          <div class="row wrap">
-            <input id="mTitle" placeholder="제목" style="flex:2">
-            <input id="mGenre" placeholder="장르" list="genreList" style="flex:1">
-            <input id="mPrice" type="number" placeholder="가격" style="width:7em">
-            <label><input id="mMd" type="checkbox" checked> 마크다운</label>
-            <button id="btnManual">추가</button>
-          </div>
-        </details>
       </div>
     </div>
 
@@ -70,8 +59,6 @@
         <span id="wishSelInfo" class="muted small">0개 선택</span>
         <select id="wishTargetCat"></select>
         <button id="btnAddPlan" class="primary">구매 예정에 추가</button>
-        <button id="btnMarkMd" class="ghost">마크다운 대상 표시</button>
-        <button id="btnUnmarkMd" class="ghost">대상 아님 표시</button>
         <button id="btnDelWish" class="danger ghost">삭제</button>
       </div>
       <div class="tablewrap"><table id="wishTable"></table></div>
@@ -128,12 +115,6 @@
         <textarea id="eventsOverride" rows="12"></textarea>
         <button id="btnSaveEvents">저장</button>
       </details>
-    </div>
-    <div class="card">
-      <h2>API 주소</h2>
-      <p class="muted small">저장소의 data/api.json 기본값을 이 브라우저에서만 덮어씁니다. 검색 주소의 {q}는 검색어로 바뀝니다.</p>
-      <div id="apiForm"></div>
-      <button id="btnSaveApi">저장</button>
     </div>
     <div class="card">
       <h2>참여작 목록</h2>

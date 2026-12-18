@@ -5,7 +5,7 @@
     { k: 'buy', n: '구매' }, { k: 'confirm', n: '확정' }, { k: 'consider', n: '고민' }, { k: 'keep', n: '보관' }
   ];
   const catName = (k) => (CATS.find((c) => c.k === k) || {}).n || k;
-  const SRC_NAMES = { cart: '카트', interest: '관심작품', wishlist: '위시리스트', markdown: '참여작', search: '검색', manual: '직접' };
+  const SRC_NAMES = { cart: '카트', interest: '관심작품', wishlist: '위시리스트', markdown: '참여작', search: '참여작 검색', manual: '직접' };
 
   // ---------- 상태 ----------
   let S = load();
@@ -13,7 +13,7 @@
   const LS_LISTS = 'ridiMd.eventLists.v1';
   let EL = (() => { try { return JSON.parse(localStorage.getItem(LS_LISTS) || '{}'); } catch (e) { return {}; } })(); // listId -> {key: title}
   const saveLists = () => { try { localStorage.setItem(LS_LISTS, JSON.stringify(EL)); } catch (e) { toast('대상 목록 저장 실패'); } };
-  let EVENTS = null, API = null, RULES = [];
+  let EVENTS = null, RULES = [];
   const sel = { wish: new Set(), plan: new Set() };
   let searchCands = [];
 
@@ -49,7 +49,6 @@
   // ---------- 데이터 로드 ----------
   async function fetchJSON(url) { const r = await fetch(url, { cache: 'no-cache' }); if (!r.ok) throw new Error(url + ' ' + r.status); return r.json(); }
   async function init() {
-    try { API = await fetchJSON('data/api.json'); } catch (e) { API = { sources: {}, searchPage: 'https://ridibooks.com/search?q={q}' }; }
     await loadEvents();
     await loadBaseData();
     bind();
@@ -67,16 +66,16 @@
     $('#genreList').innerHTML = (EVENTS.genres || []).map((g) => `<option value="${h(g)}">`).join('');
     $('#eventInfo').textContent = `이벤트 기간 ${EVENTS.period.start} ~ ${EVENTS.period.end} · 이벤트 정보 업데이트 ${EVENTS.updated || '-'}`;
   }
-  const srcUrl = (k) => (S.apiOverride[k] != null ? S.apiOverride[k] : ((API.sources || {})[k] || {}).url || '');
-  const searchPageUrl = () => (S.apiOverride.searchPage != null ? S.apiOverride.searchPage : API.searchPage || '');
 
   // ---------- 작품 병합 ----------
   // 저장소 data/markdown.json(수집 스크립트 결과)에서 읽은 참여작. localStorage에는 넣지 않는다
-  let PART_BASE = {}, PART_BASE_T = new Set();
+  let PART_BASE = {}, PART_BASE_T = new Set(), PART_KEY = new Map();
+  // 작품 키: 세트 표기·꺾쇠·권수 표기를 떼고 비교
+  const workKey = (t) => normT(String(t || '').replace(/^\s*\[[^\]]*세트\]\s*/, '').replace(/[<>]/g, ' ').replace(/\(총\s*\d+\s*권\)/g, '').replace(/\s*세트\s*$/, '').replace(/^\s*개정판\s*\|\s*/, ''));
   async function loadBaseData() {
     try {
       const j = await fetchJSON('data/markdown.json');
-      for (const c of j.books || []) { const { id, ...rest } = P.fromCompact(c, true); PART_BASE[id] = rest; PART_BASE_T.add(normT(rest.title)); }
+      for (const c of j.books || []) { const { id, ...rest } = P.fromCompact(c, true); PART_BASE[id] = rest; PART_BASE_T.add(normT(rest.title)); const k = workKey(rest.title); (PART_KEY.get(k) || PART_KEY.set(k, []).get(k)).push(id); }
     } catch (e) { /* 파일 없음 */ }
     for (const l of (EVENTS.lists || [])) {
       try {
@@ -120,49 +119,59 @@
   }
 
   // ---------- 불러오기 ----------
-  function renderImportButtons() {
-    const keys = ['cart', 'interest', 'wishlist', 'markdown'];
-    $('#importButtons').innerHTML = keys.map((k) => {
-      const u = srcUrl(k);
-      return `<button class="ghost" data-open="${k}" ${u ? '' : 'disabled title="설정에서 API 주소를 입력하세요"'}>${SRC_NAMES[k]} API 열기</button>`;
-    }).join('');
-    $('#importSource').innerHTML = ['cart', 'interest', 'wishlist', 'markdown', 'manual']
-      .map((k) => `<option value="${k}">${k === 'markdown' ? '마크다운 참여작 목록' : SRC_NAMES[k]}</option>`).join('') +
-      ((EVENTS && EVENTS.lists) || []).map((l) => `<option value="list:${h(l.id)}">${h(l.name)} 목록</option>`).join('');
+  // 관심작품 → 마크다운 참여작(또는 이벤트 대상작)과 맞춰 보기
+  function matchWork(b) {
+    if (b.id && PART_BASE[b.id]) return { id: b.id, ...PART_BASE[b.id], md: true };
+    if (b.id && PART[b.id]) return { id: b.id, ...PART[b.id], md: true };
+    const k = workKey(b.title);
+    const ids = PART_KEY.get(k) || [];
+    if (ids.length) {
+      const a = normT(b.author);
+      // 형식 추정: '~화' + 그림 작가 있음 → 웹툰, '~화' → 웹소설, 그 외 → e북/세트
+      const raw = b.rawTitle || b.title;
+      const want = /\d+\s*화|프롤로그|예고편/.test(raw) ? (/,/.test(b.author) ? 'toon' : 'novel') : 'vol';
+      const kind = (g) => (/웹툰/.test(g) ? 'toon' : /웹소설/.test(g) ? 'novel' : 'vol');
+      let cand = ids.filter((id) => kind(PART_BASE[id].genre) === want);
+      if (!cand.length && want === 'toon') return null; // 웹툰을 원작 소설로 잘못 잇지 않는다
+      if (!cand.length) cand = ids;
+      const byAuthor = a && cand.find((id) => { const pa = normT(PART_BASE[id].author); return pa && (a.includes(pa) || pa.includes(a)); });
+      const pickId = byAuthor || (cand.length === 1 ? cand[0] : null);
+      if (pickId) return { id: pickId, ...PART_BASE[pickId], md: true };
+      return { id: cand[0], ...PART_BASE[cand[0]], md: true, ambiguous: cand.length };
+    }
+    for (const l of Object.keys(EL)) {
+      if (b.id && EL[l][b.id] && typeof EL[l][b.id] !== 'string') return { id: b.id, ...EL[l][b.id], md: null };
+      for (const [id, p] of Object.entries(EL[l])) if (typeof p !== 'string' && workKey(p.title) === k) return { id: id.startsWith('t:') ? null : id, ...p, md: null };
+    }
+    return null;
   }
-  function doImport() {
-    const text = $('#importText').value;
-    const src = $('#importSource').value;
-    const { books, mode } = P.parse(text, src);
-    if (!books.length) { $('#importMsg').innerHTML = '<span class="warn">작품을 찾지 못했습니다. 응답 형식을 알려주시면 전용 파서를 추가하겠습니다.</span>'; return; }
-    if (src.startsWith('list:')) {
-      const l = src.slice(5);
-      EL[l] = EL[l] || {};
-      for (const b of books) { const { id: _d, md: _m, ...rest } = b; EL[l][b.id || 't:' + normT(b.title)] = rest; }
-      saveLists();
-      const hit = itemsArr().filter((it) => inListsOf(it).includes(l)).length;
-      $('#importMsg').innerHTML = `<span class="ok">${h(listName(l))} ${books.length}종 저장 (총 ${Object.keys(EL[l]).length}종). 원하는 작품 중 ${hit}종이 대상.</span>`;
-      $('#importText').value = ''; renderAll(); return;
+  function importInterest(text) {
+    let books;
+    try { books = P.parse(text, 'interest').books.filter((b) => b.interest); } catch (e) { books = []; }
+    if (!books.length) {
+      // 붙여넣은 응답 여러 개가 이어져 있는 경우
+      const parts = text.trim().replace(/}\s*,?\s*{\s*"data"/g, '}\u0000{"data"').split('\u0000');
+      if (parts.length > 1) books = parts.flatMap((t) => { try { return P.parse(t, 'interest').books.filter((b) => b.interest); } catch (e) { return []; } });
     }
-    if (src === 'markdown') {
-      for (const b of books) {
-        const id = b.id || 't:' + normT(b.title);
-        const { id: _drop, ...rest } = b;
-        PART[id] = rest;
-      }
-      savePart();
-      let marked = 0;
-      for (const it of itemsArr()) if (it.md !== true && isParticipant(it)) { it.md = true; marked++; }
-      save();
-      $('#importMsg').innerHTML = `<span class="ok">참여작 ${books.length}종 저장 (총 ${Object.keys(PART).length}종). 기존 목록 중 ${marked}종 마크다운 표시.</span>`;
-    } else {
-      let n = 0, u = 0;
-      for (const b of books) (upsert(b, src) === 'new' ? n++ : u++);
-      save();
-      const noPrice = books.filter((b) => b.price == null).length;
-      $('#importMsg').innerHTML = `<span class="ok">${books.length}종 인식 (${mode}) · 신규 ${n} · 갱신 ${u}</span>` +
-        (noPrice ? ` <span class="warn">가격 없음 ${noPrice}종</span>` : '');
+    return books;
+  }
+  function doImport(texts) {
+    const arr = Array.isArray(texts) ? texts : [$('#importText').value];
+    const books = arr.flatMap(importInterest);
+    if (!books.length) { $('#importMsg').innerHTML = '<span class="warn">관심작품 데이터를 찾지 못했습니다. (userInterestBook 응답 JSON)</span>'; return; }
+    const seen = new Set(); let n = 0, u = 0, amb = 0; const miss = [];
+    for (const b of books) {
+      if (seen.has(b.id)) continue; seen.add(b.id);
+      const m = matchWork(b);
+      if (!m) { miss.push(b.title); continue; }
+      if (m.ambiguous) amb++;
+      const { ambiguous, ...w } = m;
+      upsert(w, 'interest') === 'new' ? n++ : u++;
     }
+    save();
+    $('#importMsg').innerHTML = `<span class="ok">관심작품 ${seen.size}종 중 ${n + u}종 일치 · 신규 ${n} · 갱신 ${u}</span>` +
+      (amb ? ` <span class="warn">동명 작품 ${amb}종은 첫 번째로 연결 (확인 필요)</span>` : '') +
+      (miss.length ? `<details><summary class="muted">마크다운 대상 아님 ${miss.length}종</summary><div class="muted small">${miss.map(h).join(' · ')}</div></details>` : '');
     $('#importText').value = '';
     renderAll();
   }
@@ -190,8 +199,8 @@
     const q = $('#searchQ').value.trim();
     const nPart = partCount();
     $('#searchHint').textContent = nPart
-      ? `마크다운 참여작 ${nPart.toLocaleString()}종에서 검색합니다. 없으면 ‘리디에서 검색’ 결과를 불러오기 칸에 붙여넣으세요.`
-      : '마크다운 참여작 목록을 먼저 불러오면 여기서 바로 검색·대상 여부 확인이 됩니다. (설정 > API 주소)';
+      ? `마크다운 참여작 ${nPart.toLocaleString()}종과 이벤트 대상작에서 검색합니다.`
+      : '마크다운 참여작 목록(data/markdown.json)을 불러오지 못했습니다.';
     const list = q ? (searchCands.length ? searchCands : localSearch(q)) : searchCands;
     $('#searchResults').innerHTML = list.length ? list.map((b, i) => {
       const inList = itemsArr().some((x) => (b.id && x.id === b.id) || normT(x.title) === normT(b.title));
@@ -203,31 +212,6 @@
     }).join('') : (q ? '<p class="muted small">참여작 목록에 일치하는 작품이 없습니다.</p>' : '');
     $('#searchResults')._list = list;
   }
-  async function ridiSearch() {
-    const q = $('#searchQ').value.trim();
-    if (!q) return;
-    const api = srcUrl('search');
-    if (api) {
-      const url = api.replace('{q}', encodeURIComponent(q));
-      try {
-        const ctl = new AbortController(); setTimeout(() => ctl.abort(), 6000);
-        const r = await fetch(url, { signal: ctl.signal, credentials: 'include' });
-        const text = await r.text();
-        const { books } = P.parse(text, 'search');
-        searchCands = books; renderSearch();
-        toast(`검색 결과 ${books.length}건`);
-        return;
-      } catch (e) {
-        window.open(url, '_blank');
-        $('#importSource').value = 'manual';
-        toast('직접 호출이 막혀 새 탭으로 열었습니다. 결과를 복사해 붙여넣으세요.');
-        return;
-      }
-    }
-    const page = searchPageUrl();
-    if (page) window.open(page.replace('{q}', encodeURIComponent(q)), '_blank');
-  }
-
   // ---------- ① 원하는 작품 목록 ----------
   // 회차 작품: 전체 구매 / 할인 구간만 구매
   function buyModeSel(it) {
@@ -237,6 +221,7 @@
     return `<select class="small" data-buymode="${h(it.id)}" style="display:block;margin-top:3px">${opt('all', o.all, '전체')}${opt('md', o.md, '할인구간')}</select>`;
   }
   function mdTag(md) {
+    if (md === 'list') return '';
     return md === true ? '<span class="tag md">마크다운</span>' : md === false ? '<span class="tag no">대상아님</span>' : '<span class="tag q">확인필요</span>';
   }
   function filteredWish() {
@@ -264,7 +249,7 @@
         <td><input class="inl" list="genreList" data-edit="genre" data-id="${h(it.id)}" value="${h(it.genre)}">${it.subGenre ? `<div class="muted small">${h(it.subGenre)}</div>` : ''}</td>
         <td class="num"><input class="inl price" type="number" data-edit="price" data-id="${h(it.id)}" value="${it.price != null ? it.price : ''}">${buyModeSel(it)}</td>
         <td class="num"><input class="inl price" type="number" placeholder="화" data-edit="episodes" data-id="${h(it.id)}" value="${it.episodes != null ? it.episodes : ''}"></td>
-        <td><a href="#" data-togglemd="${h(it.id)}">${mdTag(it.md)}</a>${it.mdLabel ? `<span class="tag">${h(it.mdLabel)}</span>` : ''}${inListsOf(it).map((l) => `<span class="tag cat">${h(listName(l))}</span>`).join('')}</td>
+        <td>${mdTag(it.md === true ? true : inListsOf(it).length ? 'list' : it.md)}${it.mdLabel ? `<span class="tag">${h(it.mdLabel)}</span>` : ''}${inListsOf(it).map((l) => `<span class="tag cat">${h(listName(l))}</span>`).join('')}</td>
         <td>${it.sources.map((s) => `<span class="tag">${SRC_NAMES[s] || s}</span>`).join('')}</td>
         <td>${S.plan[it.id] ? `<span class="tag cat">${catName(S.plan[it.id].cat)}</span>` : ''}</td></tr>`).join('')
         : '<tr><td colspan="8" class="muted">작품이 없습니다. 위에서 불러오거나 검색해 추가하세요.</td></tr>') + '</tbody>';
@@ -435,15 +420,12 @@
       ${ev.note ? `<div class="note">${h(ev.note)}</div>` : ''}
       ${(ev.rules || []).length ? '<ul class="small">' + ev.rules.map((r) => `<li>${h(r.label || '')} ${r.start}${r.end && r.end !== r.start ? '~' + r.end : ''} · ${r.aggregate === 'day' ? '일별 합산' : '기간 합산'} · ${h((r.target && r.target.genres && r.target.genres.length) ? r.target.genres.join('·') : '전체 참여작')} · ${(r.tiers || []).map((t) => `${won(t.min)}↑ ${t.points != null ? pt(t.points) : t.rate + '%'}`).join(' / ')}</li>`).join('') + '</ul>' : '<p class="muted small">조건 없음</p>'}</div>`).join('');
     $('#eventsOverride').value = S.eventsOverride || '';
-    const rows = Object.entries(API.sources || {}).map(([k, v]) => `<div class="apirow"><label>${h(v.label || k)}</label><input data-api="${k}" value="${h(srcUrl(k))}" placeholder="https://..."></div>`);
-    rows.push(`<div class="apirow"><label>검색 페이지</label><input data-api="searchPage" value="${h(searchPageUrl())}"></div>`);
-    $('#apiForm').innerHTML = rows.join('');
     $('#partCount').textContent = `마크다운 참여작 ${partCount().toLocaleString()}종 (저장소 ${Object.keys(PART_BASE).length.toLocaleString()} + 이 브라우저 ${Object.keys(PART).length.toLocaleString()})`;
   }
 
   // ---------- 렌더/탭 ----------
   function renderAll() {
-    renderImportButtons(); renderSearch(); renderWish(); renderPlan(); renderSettings();
+    renderSearch(); renderWish(); renderPlan(); renderSettings();
     lastCalc = null;
     if (S.ui.tab === 'calc') calc();
   }
@@ -457,28 +439,17 @@
   // ---------- 이벤트 바인딩 ----------
   function bind() {
     $('#tabs').addEventListener('click', (e) => { const t = e.target.closest('button'); if (t) switchTab(t.dataset.tab); });
-    $('#importButtons').addEventListener('click', (e) => {
-      const b = e.target.closest('[data-open]'); if (!b) return;
-      window.open(srcUrl(b.dataset.open), '_blank');
-      $('#importSource').value = b.dataset.open;
-    });
-    $('#btnImport').onclick = doImport;
-    $('#btnClipboard').onclick = async () => {
-      try { $('#importText').value = await navigator.clipboard.readText(); doImport(); } catch (e) { toast('클립보드 접근이 거부되었습니다. 직접 붙여넣어 주세요.'); }
+    $('#btnImport').onclick = () => doImport();
+    $('#interestFile').onchange = async (e) => {
+      const fs = [...e.target.files]; if (!fs.length) return;
+      doImport(await Promise.all(fs.map((f) => f.text()))); e.target.value = '';
     };
     $('#searchQ').addEventListener('input', () => { searchCands = []; renderSearch(); });
-    $('#searchQ').addEventListener('keydown', (e) => { if (e.key === 'Enter') ridiSearch(); });
-    $('#btnSearchRidi').onclick = ridiSearch;
     $('#searchResults').addEventListener('click', (e) => {
       const b = e.target.closest('[data-add]'); if (!b) return;
       const item = $('#searchResults')._list[+b.dataset.add];
-      upsert(item, PART[item.id] ? 'markdown' : 'search'); save(); renderAll();
+      upsert(item, 'search'); save(); renderAll();
     });
-    $('#btnManual').onclick = () => {
-      const title = $('#mTitle').value.trim(); if (!title) return;
-      upsert({ title, genre: $('#mGenre').value.trim(), price: P.toNum($('#mPrice').value), md: $('#mMd').checked ? true : null }, 'manual');
-      $('#mTitle').value = ''; $('#mPrice').value = ''; save(); renderAll();
-    };
     ['#wishFilter', '#wishSourceFilter', '#wishMdOnly', '#wishHidePlanned'].forEach((s) => $(s).addEventListener('input', renderWish));
 
     // 선택 체크박스 (공통)
@@ -498,18 +469,7 @@
         save(); lastCalc = null; renderWish(); renderPlan();
       } else if (t.dataset.pdate) { S.plan[t.dataset.pdate].date = t.value; save(); lastCalc = null; renderPlan(); }
     });
-    $('#wishTable').addEventListener('click', (e) => {
-      const a = e.target.closest('[data-togglemd]'); if (!a) return;
-      e.preventDefault();
-      const it = S.items[a.dataset.togglemd];
-      it.md = it.md === true ? false : it.md === false ? null : true;
-      if (it.md !== true && S.plan[it.id]) toast('이미 구매 예정 목록에 있는 작품입니다.');
-      save(); renderWish();
-    });
     $('#btnAddPlan').onclick = addToPlan;
-    const setMd = (v) => { sel.wish.forEach((id) => (S.items[id].md = v)); save(); renderWish(); };
-    $('#btnMarkMd').onclick = () => setMd(true);
-    $('#btnUnmarkMd').onclick = () => setMd(false);
     $('#btnDelWish').onclick = () => {
       if (!sel.wish.size || !confirm(`${sel.wish.size}종을 삭제할까요? (구매 예정 목록에서도 빠집니다)`)) return;
       sel.wish.forEach((id) => { delete S.items[id]; delete S.plan[id]; }); sel.wish.clear(); save(); renderAll();
@@ -536,13 +496,6 @@
       const v = $('#eventsOverride').value.trim();
       if (v) { try { JSON.parse(v); } catch (e) { toast('JSON 형식 오류'); return; } }
       S.eventsOverride = v; EVENTS = null; save(); await loadEvents(); renderAll(); toast('저장됨');
-    };
-    $('#btnSaveApi').onclick = () => {
-      document.querySelectorAll('[data-api]').forEach((i) => {
-        const k = i.dataset.api, def = k === 'searchPage' ? API.searchPage : ((API.sources || {})[k] || {}).url || '';
-        if (i.value.trim() === def) delete S.apiOverride[k]; else S.apiOverride[k] = i.value.trim();
-      });
-      save(); renderAll(); toast('저장됨');
     };
     $('#btnClearPart').onclick = () => { if (confirm('참여작 목록을 비울까요?')) { PART = {}; savePart(); renderAll(); } };
     $('#btnExport').onclick = () => {

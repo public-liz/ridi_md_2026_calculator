@@ -73,6 +73,17 @@
     if (c.e != null) b.options = { all: { price: b.price, episodes: c.e }, md: c.me ? { price: c.mp, episodes: c.me } : null };
     return b;
   }
+  // 관심작품 응답(userInterestBook). 페이지 여러 개를 배열로 묶은 것도 받는다
+  const stripEp = (t) => String(t || '').replace(/\s*(\d+\s*(화|권|부)|프롤로그|예고편)(\s*[:\-(].*)?$/, '').replace(/\s*\d+\s*(화|권|부)\s*$/, '').trim();
+  ADAPTERS.push(function ridiInterest(json) {
+    const pages = (Array.isArray(json) ? json : [json]).map((x) => x && x.data && x.data.userInterestBook).filter(Boolean);
+    if (!pages.length) return null;
+    return pages.flatMap((pg) => pg.items || []).map((it) => {
+      const b = (it.bookShell && it.bookShell.book) || {};
+      return { id: String(it.bookId), title: stripEp(b.title && b.title.main), rawTitle: (b.title && b.title.main) || '',
+        author: (String(b.author || '') + String(b.author2 || '')).replace(/^,\s*/, ''), interest: true, md: null };
+    });
+  });
   ADAPTERS.push(function compactFile(json) {
     if (!json || json.format !== 'ridi-md-compact') return null;
     return (json.books || []).map((c) => fromCompact(c, json.list ? null : true));
@@ -228,5 +239,5 @@
     return { books: dedupe(parseText(text)), mode: 'text' };
   }
 
-  window.RidiParsers = { parse, ADAPTERS, toNum, fromCompact };
+  window.RidiParsers = { parse, ADAPTERS, toNum, fromCompact, stripEp };
 })();
