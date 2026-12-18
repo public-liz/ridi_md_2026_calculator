@@ -57,15 +57,11 @@
     renderAll();
   }
   async function loadEvents() {
-    if (S.eventsOverride) {
-      try { EVENTS = JSON.parse(S.eventsOverride); } catch (e) { toast('로컬 이벤트 JSON 오류 → 기본값 사용'); EVENTS = null; }
-    }
     if (!EVENTS) {
       try { EVENTS = await fetchJSON('data/events.json'); } catch (e) { EVENTS = { period: { start: todayKST(), end: todayKST() }, events: [] }; toast('events.json 로드 실패'); }
     }
     RULES = C.flattenRules(EVENTS);
-    $('#genreList').innerHTML = (EVENTS.genres || []).map((g) => `<option value="${h(g)}">`).join('');
-    $('#eventInfo').textContent = `이벤트 기간 ${EVENTS.period.start} ~ ${EVENTS.period.end} · 이벤트 정보 업데이트 ${EVENTS.updated || '-'}`;
+    $('#eventInfo').textContent = `이벤트 기간 ${C.md(EVENTS.period.start)} ~ ${C.md(EVENTS.period.end)}` + (EVENTS.updated ? ` · 이벤트 정보 ${C.md(EVENTS.updated).replace(/\(.\)/, '')} 업데이트` : '');
   }
 
   // ---------- 작품 병합 ----------
@@ -210,181 +206,261 @@
     const q = $('#searchQ').value.trim();
     const nPart = partCount();
     $('#searchHint').textContent = nPart
-      ? `마크다운 참여작 ${nPart.toLocaleString()}종과 이벤트 대상작에서 검색합니다.`
+      ? `마크다운 참여작 ${nPart.toLocaleString()}종과 이벤트 대상작에서 찾아요.`
       : '마크다운 참여작 목록(data/markdown.json)을 불러오지 못했습니다.';
-    const list = q ? (searchCands.length ? searchCands : localSearch(q)) : searchCands;
+    const list = q ? localSearch(q).slice(0, 30) : [];
     $('#searchResults').innerHTML = list.length ? list.map((b, i) => {
       const inList = itemsArr().some((x) => (b.id && x.id === b.id) || normT(x.title) === normT(b.title));
-      return `<div class="item"><span class="t">${h(b.title)} <span class="muted small">${h(b.author || '')}</span></span>
-        ${b.genre ? `<span class="tag">${h(b.genre)}</span>` : ''}
-        ${b.md === true || isParticipant(b) ? mdTag(true) : inListsOf(b).length ? '' : mdTag(b.md)}${inListsOf(b).map((l) => `<span class="tag cat">${h(listName(l))}</span>`).join('')}
-        <span class="small">${won(b.price)}</span>
-        <button data-add="${i}" ${inList ? 'disabled' : ''}>${inList ? '추가됨' : '추가'}</button></div>`;
+      const lists = inListsOf(b);
+      return `<div class="item"><div class="t1"><b>${h(b.title)}</b><span class="muted small">${h([b.author, b.genre, won(b.price)].filter(Boolean).join(' · '))}</span>
+        ${b.md === true || isParticipant(b) ? mdTag(true) : ''}${lists.map((l) => `<span class="tag cat">${h(listName(l))}</span>`).join('')}${b.mdLabel ? `<span class="tag">${h(b.mdLabel)}</span>` : ''}</div>
+        <button data-add="${i}" class="${inList ? '' : 'outline'}" ${inList ? 'disabled' : ''}>${inList ? '목록에 있음' : '추가'}</button></div>`;
     }).join('') : (q ? '<p class="muted small">참여작 목록에 일치하는 작품이 없습니다.</p>' : '');
     $('#searchResults')._list = list;
   }
+
   // ---------- ① 원하는 작품 목록 ----------
   // 회차 작품: 전체 구매 / 할인 구간만 구매
   function buyModeSel(it) {
     const o = it.options;
     if (!o || !o.md) return '';
     const opt = (k, x, lab) => `<option value="${k}" ${it.buyMode === k ? 'selected' : ''}>${lab} ${x.episodes}${h(it.unit || '화')} ${won(x.price)}</option>`;
-    return `<select class="small" data-buymode="${h(it.id)}" style="display:block;margin-top:3px">${opt('all', o.all, '전체')}${opt('md', o.md, '할인구간')}</select>`;
+    return `<select data-buymode="${h(it.id)}" aria-label="구매 범위">${opt('md', o.md, '할인구간')}${opt('all', o.all, '전체')}</select>`;
   }
   function mdTag(md) {
-    if (md === 'list') return '';
-    return md === true ? '<span class="tag md">마크다운</span>' : md === false ? '<span class="tag no">대상아님</span>' : '<span class="tag q">확인필요</span>';
+    return md === true ? '<span class="tag md">마크다운</span>' : '';
   }
-  function filteredWish() {
+  const genreOf = (it) => it.genre || '(장르 없음)';
+  const sumPrice = (arr) => arr.reduce((a, x) => a + (Number(x.price) || 0), 0);
+  function wishBase() {
     const q = normT($('#wishFilter').value);
     const src = $('#wishSourceFilter').value;
-    const mdOnly = $('#wishMdOnly').checked, hidePl = $('#wishHidePlanned').checked;
+    const hidePl = $('#wishHidePlanned').checked;
     return itemsArr().filter((it) =>
-      (!q || normT(it.title).includes(q) || normT(it.author).includes(q) || normT(it.genre).includes(q)) &&
-      (!src || it.sources.includes(src)) && (!mdOnly || it.md === true) && (!hidePl || !S.plan[it.id])
-    ).sort((a, b) => (a.md === b.md ? 0 : a.md === true ? -1 : b.md === true ? 1 : 0) || b.added - a.added);
+      (!q || normT(it.title).includes(q) || normT(it.author).includes(q)) &&
+      (!src || it.sources.includes(src)) && (!hidePl || !S.plan[it.id]));
+  }
+  function filteredWish() {
+    const gs = S.ui.genres || [];
+    return wishBase().filter((it) => !gs.length || gs.includes(genreOf(it)))
+      .sort((a, b) => genreOf(a).localeCompare(genreOf(b)) || b.added - a.added);
   }
   function renderWish() {
     const srcs = [...new Set(itemsArr().flatMap((i) => i.sources))];
     const sf = $('#wishSourceFilter'), cur = sf.value;
     sf.innerHTML = '<option value="">모든 출처</option>' + srcs.map((s) => `<option value="${s}">${SRC_NAMES[s] || s}</option>`).join('');
     sf.value = srcs.includes(cur) ? cur : '';
+    // 장르 칩 (여러 개 선택)
+    const base = wishBase();
+    const cnt = {};
+    base.forEach((it) => (cnt[genreOf(it)] = (cnt[genreOf(it)] || 0) + 1));
+    S.ui.genres = (S.ui.genres || []).filter((g) => cnt[g]);
+    const gs = S.ui.genres;
+    $('#genreChips').innerHTML = `<button data-genre="" class="${gs.length ? '' : 'on'}">전체 ${base.length}</button>` +
+      Object.entries(cnt).sort((a, b) => b[1] - a[1]).map(([g, n]) => `<button data-genre="${h(g)}" class="${gs.includes(g) ? 'on' : ''}">${h(g)} ${n}</button>`).join('');
+
     const list = filteredWish();
     for (const id of [...sel.wish]) if (!S.items[id]) sel.wish.delete(id);
     $('#wishCount').textContent = `${list.length} / ${itemsArr().length}종`;
     const allOn = list.length && list.every((i) => sel.wish.has(i.id));
-    $('#wishTable').innerHTML = `<thead><tr><th><input type="checkbox" data-all="wish" ${allOn ? 'checked' : ''}></th><th>제목</th><th>장르</th><th class="num">가격</th><th class="num">유료 회차</th><th>마크다운</th><th>출처</th><th>예정</th></tr></thead><tbody>` +
-      (list.length ? list.map((it) => `<tr class="${sel.wish.has(it.id) ? 'sel' : ''}">
-        <td><input type="checkbox" data-sel="wish" data-id="${h(it.id)}" ${sel.wish.has(it.id) ? 'checked' : ''}></td>
-        <td>${h(it.title)}<div class="muted small">${h(it.author)}</div></td>
-        <td>${h(it.genre)}${it.subGenre ? `<div class="muted small">${h(it.subGenre)}</div>` : ''}</td>
-        <td class="num">${won(it.price)}${buyModeSel(it)}</td>
-        <td class="num">${it.episodes != null ? Number(it.episodes).toLocaleString('ko-KR') + h(it.unit || '화') : '-'}</td>
-        <td>${mdTag(it.md === true ? true : inListsOf(it).length ? 'list' : it.md)}${it.mdLabel ? `<span class="tag">${h(it.mdLabel)}</span>` : ''}${inListsOf(it).map((l) => `<span class="tag cat">${h(listName(l))}</span>`).join('')}</td>
-        <td>${it.sources.map((s) => `<span class="tag">${SRC_NAMES[s] || s}</span>`).join('')}</td>
-        <td>${S.plan[it.id] ? `<span class="tag cat">${catName(S.plan[it.id].cat)}</span>` : ''}</td></tr>`).join('')
-        : '<tr><td colspan="8" class="muted">작품이 없습니다. 위에서 불러오거나 검색해 추가하세요.</td></tr>') + '</tbody>';
-    $('#wishSelInfo').textContent = `${sel.wish.size}개 선택`;
-    $('#wishAddBtns').innerHTML = CATS.map((c) => `<button data-addcat="${c.k}" class="${c.k === 'confirm' ? 'primary' : 'ghost'}" ${sel.wish.size ? '' : 'disabled'}>${c.n}</button>`).join('');
+    $('#wishTable').innerHTML = `<thead><tr><th style="width:4%"><input type="checkbox" data-all="wish" aria-label="전체 선택" ${allOn ? 'checked' : ''}></th><th>제목</th><th>장르</th><th class="num">가격</th><th>마크다운</th><th>출처</th></tr></thead><tbody>` +
+      (list.length ? list.map((it) => {
+        const lists = inListsOf(it);
+        const sub = [it.author, it.episodes != null ? `${Number(it.episodes).toLocaleString('ko-KR')}${it.unit || '화'}` : ''].filter(Boolean).join(' · ');
+        return `<tr class="${sel.wish.has(it.id) ? 'sel' : ''}">
+        <td><input type="checkbox" data-sel="wish" data-id="${h(it.id)}" aria-label="선택" ${sel.wish.has(it.id) ? 'checked' : ''}></td>
+        <td><div>${h(it.title)}</div><div class="sub">${h(sub)}</div></td>
+        <td>${h(it.genre)}${it.subGenre ? `<div class="sub">${h(it.subGenre)}</div>` : ''}</td>
+        <td class="num">${won(it.price)}${buyModeSel(it) ? `<div>${buyModeSel(it)}</div>` : ''}</td>
+        <td>${mdTag(it.md)}${it.mdLabel ? `<span class="tag">${h(it.mdLabel)}</span>` : ''}${lists.map((l) => `<span class="tag cat">${h(listName(l))}</span>`).join('')}${S.plan[it.id] ? `<div class="sub planned">구매 예정 · ${catName(S.plan[it.id].cat)}</div>` : ''}</td>
+        <td>${it.sources.map((s) => `<span class="tag">${SRC_NAMES[s] || s}</span>`).join('')}</td></tr>`;
+      }).join('')
+        : '<tr><td colspan="6" class="muted">작품이 없습니다. 관심작품을 불러오거나 참여작에서 검색해 추가하세요.</td></tr>') + '</tbody>';
+    const selItems = [...sel.wish].map((id) => S.items[id]).filter(Boolean);
+    $('#wishSelInfo').innerHTML = `<b class="accent">${selItems.length}개 선택</b> · ${won(sumPrice(selItems))}`;
+    const dis = selItems.length ? '' : 'disabled';
+    $('#wishAddBtns').innerHTML = `<button data-addcat="consider" class="outline" ${dis}>고민에 추가</button><button data-addcat="confirm" class="primary" ${dis}>확정에 추가</button><button data-addcat="keep" ${dis}>보관에 추가</button>`;
   }
   function addToPlan(cat) {
     const ids = [...sel.wish];
-    const bad = ids.filter((id) => !addable(S.items[id]));
-    let n = 0;
+    let n = 0, m = 0, bad = 0;
     for (const id of ids) {
-      if (!addable(S.items[id])) continue;
-      if (!S.plan[id]) { S.plan[id] = { cat, date: '' }; n++; }
+      if (!addable(S.items[id])) { bad++; continue; }
+      if (!S.plan[id]) { S.plan[id] = { cat, date: '' }; n++; } else if (S.plan[id].cat !== cat) { S.plan[id].cat = cat; m++; }
     }
     sel.wish.clear(); save(); renderAll();
-    toast(`${n}종 추가` + (bad.length ? ` · 마크다운·이벤트 대상이 아닌 ${bad.length}종은 제외` : ''));
+    toast(`${catName(cat)}에 ${n}종 추가` + (m ? ` · ${m}종 이동` : '') + (bad ? ` · 대상 아닌 ${bad}종 제외` : ''));
   }
 
   // ---------- ② 구매 예정 ----------
   function planItems(cat) {
     return Object.entries(S.plan).filter(([id, p]) => S.items[id] && (!cat || p.cat === cat)).map(([id, p]) => ({ ...S.items[id], inLists: inListsOf(S.items[id]), plan: p }));
   }
-  const sumPrice = (arr) => arr.reduce((a, x) => a + (Number(x.price) || 0), 0);
+  const CAT_NOTE = { buy: '날짜 고정', confirm: '날짜 자동 배치', consider: '', keep: '계산 제외' };
+  let planGroups = {};
   function renderPlan() {
     for (const id of [...sel.plan]) if (!S.plan[id]) sel.plan.delete(id);
-    const cur = S.ui.planCat || 'confirm';
-    $('#planCats').innerHTML = CATS.map((c) => {
-      const arr = planItems(c.k);
-      return `<button data-cat="${c.k}" class="${c.k === cur ? 'on' : ''}"><div>${c.n} <span class="n">${arr.length}종</span></div><div class="amt">${won(sumPrice(arr))}</div></button>`;
-    }).join('');
-    const arr = planItems(cur);
-    const groups = {};
-    for (const it of arr) (groups[it.genre || '(장르 없음)'] = groups[it.genre || '(장르 없음)'] || []).push(it);
-    const allOn = arr.length && arr.every((i) => sel.plan.has(i.id));
-    let html = `<div class="tablewrap"><table><thead><tr><th><input type="checkbox" data-all="plan" ${allOn ? 'checked' : ''}></th><th>제목</th><th>장르</th><th class="num">가격</th>${cur === 'buy' ? '<th>구매일</th>' : ''}</tr></thead><tbody>`;
-    const keys = Object.keys(groups).sort();
-    if (!keys.length) html += `<tr><td colspan="5" class="muted">‘${catName(cur)}’ 분류에 작품이 없습니다.</td></tr>`;
-    for (const g of keys) {
-      const list = groups[g].sort((a, b) => (a.plan.date || '').localeCompare(b.plan.date || '') || a.title.localeCompare(b.title));
-      const gOn = list.every((i) => sel.plan.has(i.id));
-      html += `<tr class="genre-h"><td><input type="checkbox" data-gsel="${h(g)}" ${gOn ? 'checked' : ''}></td><td colspan="2">${h(g)} <span class="muted small">${list.length}종</span></td><td class="num">${won(sumPrice(list))}</td>${cur === 'buy' ? '<td></td>' : ''}</tr>`;
-      html += list.map((it) => `<tr class="${sel.plan.has(it.id) ? 'sel' : ''}">
-        <td><input type="checkbox" data-sel="plan" data-id="${h(it.id)}" ${sel.plan.has(it.id) ? 'checked' : ''}></td>
-        <td>${h(it.title)}</td><td>${h(it.genre)}</td><td class="num">${won(it.price)}</td>
-        ${cur === 'buy' ? `<td><input type="date" data-pdate="${h(it.id)}" value="${h(it.plan.date)}" min="${EVENTS.period.start}" max="${EVENTS.period.end}">${it.plan.date ? '' : ' <span class="warn small">날짜 필요</span>'}</td>` : ''}</tr>`).join('');
-    }
-    html += '</tbody></table></div>';
-    $('#planBody').innerHTML = html;
-    $('#planBody')._groups = groups;
-    $('#planSelInfo').textContent = `${sel.plan.size}개 선택`;
-    $('#planMoveTo').innerHTML = CATS.map((c) => `<option value="${c.k}">→ ${c.n}</option>`).join('');
+    const all = planItems();
+    $('#planTotal').textContent = `${all.length}종 · ${won(sumPrice(all))}`;
+    const selItems = [...sel.plan].map((id) => S.items[id]).filter(Boolean);
+    $('#planSelInfo').textContent = `${selItems.length}개 선택`;
+    $('#planSelAmt').textContent = won(sumPrice(selItems));
+    const dis = selItems.length ? '' : 'disabled';
+    $('#planMoveBtns').innerHTML = CATS.map((c) => `<button data-move="${c.k}" ${dis}>${c.n}</button>`).join('');
+    $('#btnRemovePlan').disabled = !selItems.length;
+    $('#btnSetDate').disabled = !selItems.length;
     if (!$('#planDate').value) $('#planDate').value = clampDate(todayKST());
+    $('#planDate').min = EVENTS.period.start; $('#planDate').max = EVENTS.period.end;
+
+    const assign = (lastCalc && lastCalc.assignById) || {};
+    planGroups = {};
+    $('#planBody').innerHTML = CATS.map((c) => {
+      const arr = planItems(c.k);
+      const groups = {};
+      for (const it of arr) (groups[genreOf(it)] = groups[genreOf(it)] || []).push(it);
+      const third = c.k === 'buy' ? '구매일' : c.k === 'confirm' ? '배치' : '';
+      const allOn = arr.length && arr.every((i) => sel.plan.has(i.id));
+      let html = `<div class="catblock"><div class="ch"><h3>${c.n} <span class="muted" style="font-weight:400">${arr.length}종${CAT_NOTE[c.k] ? ' · ' + CAT_NOTE[c.k] : ''}</span></h3><b>${won(sumPrice(arr))}</b></div>
+        <div class="tablewrap"><table class="t"><thead><tr><th style="width:7%"><input type="checkbox" data-allplan="${c.k}" aria-label="${c.n} 전체 선택" ${allOn ? 'checked' : ''} ${arr.length ? '' : 'disabled'}></th><th>제목</th><th class="num" style="width:22%">가격</th>${third ? `<th style="width:25%">${third}</th>` : ''}</tr></thead><tbody>`;
+      if (!arr.length) html += `<tr><td colspan="4" class="muted">작품 없음</td></tr>`;
+      for (const g of Object.keys(groups).sort((a, b) => sumPrice(groups[b]) - sumPrice(groups[a]))) {
+        const list = groups[g].sort((a, b) => (a.plan.date || assign[a.id] || '').localeCompare(b.plan.date || assign[b.id] || '') || a.title.localeCompare(b.title));
+        const key = c.k + '|' + g;
+        planGroups[key] = list.map((i) => i.id);
+        const gOn = list.every((i) => sel.plan.has(i.id));
+        html += `<tr class="gh"><td><input type="checkbox" data-gsel="${h(key)}" aria-label="${h(g)} 선택" ${gOn ? 'checked' : ''}></td><th scope="row">${h(g)} · ${list.length}</th><td class="num">${won(sumPrice(list))}</td>${third ? '<td></td>' : ''}</tr>`;
+        html += list.map((it) => `<tr class="${sel.plan.has(it.id) ? 'sel' : ''}">
+          <td><input type="checkbox" data-sel="plan" data-id="${h(it.id)}" aria-label="선택" ${sel.plan.has(it.id) ? 'checked' : ''}></td>
+          <td>${h(it.title)}${it.episodes != null && it.options && it.options.md ? `<div class="sub">${it.buyMode === 'md' ? '할인구간' : '전체'} ${it.episodes}${h(it.unit || '화')}</div>` : ''}</td><td class="num">${won(it.price)}</td>
+          ${c.k === 'buy' ? `<td><input type="date" data-pdate="${h(it.id)}" value="${h(it.plan.date)}" min="${EVENTS.period.start}" max="${EVENTS.period.end}" aria-label="구매일">${it.plan.date ? '' : '<div class="sub warn">날짜 필요</div>'}</td>` : ''}
+          ${c.k === 'confirm' ? `<td class="accent">${assign[it.id] ? '→ ' + C.md(assign[it.id]) : '-'}</td>` : ''}</tr>`).join('');
+      }
+      return html + '</tbody></table></div></div>';
+    }).join('');
   }
   function clampDate(d) { return C.minD(C.maxD(d, EVENTS.period.start), EVENTS.period.end); }
 
-  // ---------- ③ 계산 ----------
+  // ---------- 포인트 계산 ----------
   let lastCalc = null;
   function getBaseDate() {
-    if (!S.baseDate) S.baseDate = C.minD(C.maxD(todayKST(), EVENTS.period.start), EVENTS.period.end);
+    if (!S.baseDate) S.baseDate = clampDate(todayKST());
     return S.baseDate;
   }
-  function calc() {
+  const evPoints = (evals) => evals.reduce((a, e) => a + e.points, 0);
+  const dayRuleDates = () => new Set(RULES.filter((r) => r.aggregate === 'day').flatMap((r) => C.dateRange(r.start, r.end)));
+  function calc(timeMs) {
     const base = getBaseDate();
     const period = EVENTS.period;
     const warns = [];
     const fixed = [];
     for (const it of planItems('buy')) {
       if (!it.plan.date) { warns.push(`‘${it.title}’ 구매일 미설정 → 계산 제외`); continue; }
-      if (it.price == null) warns.push(`‘${it.title}’ 가격 없음`);
       fixed.push({ item: it, date: it.plan.date, fixed: true });
     }
     const flex = planItems('confirm');
-    flex.filter((i) => i.price == null).forEach((i) => warns.push(`‘${i.title}’ 가격 없음`));
     const days = C.dateRange(C.maxD(base, period.start), period.end);
     if (flex.length && !days.length) warns.push('기준 날짜가 이벤트 기간 이후라 확정 작품을 배치할 수 없습니다.');
-    if (!RULES.length) warns.push('적용 가능한 이벤트 규칙이 없습니다. (설정 탭 확인)');
-    const unconf = RULES.filter((r) => !r.confirmed).map((r) => r.eventName);
-    if (unconf.length) warns.push(`추정치 포함: ${[...new Set(unconf)].join(', ')} — 실제 공지와 다를 수 있음`);
+    const unconf = [...new Set(RULES.filter((r) => !r.confirmed).map((r) => r.eventName))];
+    if (unconf.length) warns.push(`추정치 포함: ${unconf.join(', ')} — 실제 공지와 다를 수 있어요`);
+    const known = [...dayRuleDates()].sort();
+    const later = days.filter((d) => !known.includes(d));
+    if (later.length) warns.push(`오늘의 혜택은 발표된 날짜(${known.map(C.md).join(', ') || '없음'})만 반영 · ${C.md(later[0])} 이후는 발표 전`);
 
-    const t0 = performance.now();
-    const res = C.optimize(RULES, fixed, flex, days, { timeMs: 700 });
+    const res = C.optimize(RULES, fixed, flex, days, { timeMs: timeMs || 400 });
     const planned = flex.map((it, i) => ({ item: it, date: res.assign[i], fixed: false })).filter((p) => p.date);
     const all = [...fixed, ...planned];
     const evals = C.evaluate(RULES, all, period, base);
-    // 비교: 확정 작품을 모두 기준일에 산 경우
-    const naive = days.length ? C.evaluate(RULES, [...fixed, ...flex.map((it) => ({ item: it, date: days[0] }))], period, base).reduce((a, e) => a + e.points, 0) : 0;
-    lastCalc = { base, all, evals, naive, ms: performance.now() - t0, warns };
+    const naive = days.length ? evPoints(C.evaluate(RULES, [...fixed, ...flex.map((it) => ({ item: it, date: days[0] }))], period, base)) : 0;
+    const assignById = {};
+    planned.forEach((p) => (assignById[p.item.id] = p.date));
+    lastCalc = { base, all, fixed, planned, evals, naive, warns, assignById, total: evPoints(evals) };
     renderCalc();
   }
-  function renderCalc() {
-    if (!lastCalc) { calc(); return; }
-    const { base, all, evals, naive, warns } = lastCalc;
-    $('#baseDate').value = base;
-    $('#calcWarn').innerHTML = warns.map(h).join('<br>');
-    const spend = sumPrice(all.map((p) => p.item));
-    const total = evals.reduce((a, e) => a + e.points, 0);
-    $('#calcSummary').innerHTML = [
-      ['총 구매 금액', won(spend), `${all.length}종`],
-      ['예상 적립 포인트', pt(total), spend ? `적립률 ${(total / spend * 100).toFixed(1)}%` : ''],
-      ['배치 효과', (total - naive >= 0 ? '+' : '') + pt(total - naive), `확정작을 ${C.md(C.maxD(base, EVENTS.period.start))}에 몰아 살 때 대비`]
-    ].map(([k, v, s]) => `<div class="stat"><div class="k">${k}</div><div class="v">${v}</div><div class="k">${s}</div></div>`).join('');
 
-    // 날짜별
-    const consider = planItems('consider');
-    const byDay = {};
-    for (const p of all) (byDay[p.date] = byDay[p.date] || []).push(p);
-    const dayBuckets = {};
-    for (const e of evals) if (e.rule.aggregate === 'day') for (const b of e.buckets) (dayBuckets[b.key] = dayBuckets[b.key] || []).push({ e, b });
-    const days = C.dateRange(EVENTS.period.start, EVENTS.period.end);
-    const extra = Object.keys(byDay).filter((d) => !days.includes(d)).sort();
-    $('#calcDays').innerHTML = [...extra, ...days].map((d) => {
-      const ps = (byDay[d] || []).sort((a, b) => a.item.genre.localeCompare(b.item.genre));
-      const locked = d < base;
-      const dbs = dayBuckets[d] || [];
-      const pts = dbs.reduce((a, x) => a + x.b.points, 0);
-      const hints = dbs.filter((x) => x.b.next && !locked).map((x) => `<div class="bk"><span>${h(x.e.rule.eventName)} · ${h(x.e.rule.targetText)}: ${fmtU(x.e.rule, x.b.next.gap)} 더 사면</span><span class="ok">+${pt(x.b.next.add)}</span></div>`);
-      const earned = dbs.filter((x) => x.b.points).map((x) => `<div class="bk"><span>${h(x.e.rule.eventName)} · ${h(x.e.rule.targetText)} (${fmtU(x.e.rule, x.b.sum)})</span><b>${pt(x.b.points)}</b></div>`);
-      const empty = !ps.length && !earned.length && !hints.length;
-      return `<div class="day ${locked ? 'locked' : ''} ${empty ? 'empty' : ''}">
-        <div class="dh"><b>${C.md(d)} ${locked ? '<span class="tag">고정</span>' : ''}${days.includes(d) ? '' : '<span class="tag q">기간 외</span>'}</b>
-          <span>${ps.length ? `${ps.length}종 · ${won(sumPrice(ps.map((p) => p.item)))}` : '<span class="muted">구매 없음</span>'}${pts ? ` · <b>${pt(pts)}</b>` : ''}</span></div>
-        <div class="db">${ps.map((p) => `<div class="bk"><span>${p.fixed ? '' : '🛒 '}${h(p.item.title)} <span class="tag">${h(p.item.genre)}</span></span><span>${won(p.item.price)}</span></div>`).join('')}
-          ${earned.join('')}${hints.join('')}</div></div>`;
-    }).join('');
+  // 추천: 어느 날, 어떤 조건으로, 얼마를 더 사면 몇 포인트가 늘어나는지
+  function recommendations() {
+    const { base, all, evals, total } = lastCalc;
+    const period = EVENTS.period;
+    const days = C.dateRange(C.maxD(base, period.start), period.end);
+    const out = [];
+    for (const e of evals) {
+      const r = e.rule;
+      for (const b of e.buckets) {
+        if (!b.next || !b.actionable) continue;
+        const ds = r.aggregate === 'day' ? [b.key] : days.filter((d) => d >= r.start && d <= r.end);
+        if (!ds.length) continue;
+        const gap = b.next.gap;
+        const fake = {
+          id: '__rec', title: '', md: !r.list, inLists: r.list ? [r.list] : [],
+          genre: r.genres.size ? [...r.genres][0] : '',
+          price: r.unit === 'episodes' ? 0 : gap, episodes: r.unit === 'episodes' ? gap : 0
+        };
+        let best = null;
+        const gains = [];
+        for (const d of ds) {
+          const ev2 = C.evaluate(RULES, [...all, { item: fake, date: d }], period, base);
+          const gain = evPoints(ev2) - total;
+          gains.push(gain);
+          if (!best || gain > best.gain) best = { d, gain, ev2 };
+        }
+        if (!best || best.gain <= 0) continue;
+        const sameAll = ds.length > 1 && gains.every((g) => g === best.gain);
+        const parts = best.ev2.map((x, k) => ({ x, diff: x.points - evals[k].points })).filter((p) => p.diff > 0)
+          .map((p) => `${p.x.rule.eventName}${p.x.rule.aggregate === 'day' ? '' : ' 누적'} ${tierMin(p.x.rule, tierReached(p.x))} 구간 +${pt(p.diff)}`);
+        out.push({ r, gap, best, when: sameAll ? `${C.md(ds[0])}~${C.md(ds[ds.length - 1])}` : C.md(best.d), parts,
+          eff: r.unit === 'episodes' ? null : best.gain / gap });
+      }
+    }
+    // 같은 날·같은 조건 중복 제거
+    const seen = new Set();
+    return out.sort((a, b) => b.best.gain - a.best.gain || (b.eff || 0) - (a.eff || 0))
+      .filter((x) => { const k = x.when + '|' + x.r.targetText; if (seen.has(k)) return false; seen.add(k); return true; })
+      .slice(0, 5);
+  }
+  function tierReached(ev) {
+    const idxs = ev.buckets.map((b) => b.tierIdx);
+    const i = Math.max(...idxs);
+    return i >= 0 ? ev.rule.tiers[i].min : 0;
+  }
+  function recWorks(r, gap) {
+    const v = (x) => C.valOf(r, x);
+    return itemsArr().filter((it) => !S.plan[it.id] || ['consider', 'keep'].includes(S.plan[it.id].cat))
+      .map((it) => ({ ...it, inLists: inListsOf(it) }))
+      .filter((it) => addable(it) && C.matchRule(r, it) && v(it) > 0)
+      .sort((a, b) => { const A = v(a) >= gap, B = v(b) >= gap; return A !== B ? (A ? -1 : 1) : A ? v(a) - v(b) : v(b) - v(a); })
+      .slice(0, 5);
+  }
+  const josa = (w) => { const c = String(w).charCodeAt(String(w).length - 1); return c >= 0xAC00 && c <= 0xD7A3 ? ((c - 0xAC00) % 28 ? '을' : '를') : '을(를)'; };
+  const targetName = (r) => (r.list ? listName(r.list) : r.genres.size ? r.targetText : '전 장르');
+
+  function renderCalc() {
+    if (!lastCalc) return;
+    const { base, all, fixed, planned, evals, naive, warns, total } = lastCalc;
+    const period = EVENTS.period;
+    $('#baseDate').value = base;
+    $('#baseDate').min = period.start; $('#baseDate').max = period.end;
+    const prev = C.dateRange(period.start, base).slice(0, -1);
+    $('#baseInfo').textContent = `${prev.length ? C.md(prev[prev.length - 1]) + '까지는 구매일로 고정 · ' : ''}${C.md(C.maxD(base, period.start))}부터 확정 ${planItems('confirm').length}종 자동 배치`;
+    $('#calcWarn').innerHTML = warns.map(h).join('<br>');
+    const fx = sumPrice(fixed.map((p) => p.item)), pl = sumPrice(planned.map((p) => p.item));
+    const spend = fx + pl;
+    $('#calcSummary').innerHTML = [
+      ['구매 + 확정 금액', won(spend), `고정 ${fx.toLocaleString()} + 배치 ${pl.toLocaleString()}`, ''],
+      ['예상 적립 포인트', pt(total), spend ? `적립률 ${(total / spend * 100).toFixed(1)}%` : '', 'accent'],
+      ['배치 효과', (total - naive >= 0 ? '+' : '') + pt(total - naive), `확정작을 ${C.md(C.maxD(base, period.start))}에 몰아 살 때 대비`, 'ok']
+    ].map(([k, v, s, c]) => `<div class="stat"><div class="k">${k}</div><div class="v ${c}">${v}</div><div class="k">${s}</div></div>`).join('');
+
+    // 더 받을 수 있는 포인트
+    const recs = recommendations();
+    $('#calcRecs').innerHTML = recs.length ? recs.map((x, i) => {
+      const works = recWorks(x.r, x.gap);
+      return `<div class="rec ${i === 0 ? 'top' : ''}"><div class="rh">
+        <span class="what"><b>${x.when}</b>에 <b>${h(targetName(x.r))}</b>${josa(targetName(x.r))} <b>${fmtU(x.r, x.gap)}</b> 이상 더 사면</span>
+        <span class="gain">+${pt(x.best.gain)}</span>
+        <span class="muted small">${h(x.parts.join(' · '))}${x.eff != null ? ` · 효율 ${(x.eff * 100).toFixed(1)}%` : ''}</span></div>
+        <div class="works"><span class="muted small">${works.length ? `조건에 맞는 작품 ${works.length === 5 ? '상위 5종' : works.length + '종'}` : '원하는 작품 중 조건에 맞는 작품 없음 · 참여작에서 검색해 보세요'}</span>
+        ${works.map((w) => `<button data-recadd="${h(w.id)}" title="확정에 추가">${h(w.title)} · ${C.valOf(x.r, w) && x.r.unit === 'episodes' ? w.episodes + '화' : won(w.price)}</button>`).join('')}</div></div>`;
+    }).join('') : '<p class="muted">지금 계획에서 더 살 만한 구간이 없어요.</p>';
 
     // 이벤트별
     const evGroups = {};
@@ -392,59 +468,78 @@
     let html = '';
     for (const ev of EVENTS.events || []) {
       const es = evGroups[ev.id] || [];
-      const evPts = es.reduce((a, e) => a + e.points, 0);
-      html += `<div class="ev"><h3>${h(ev.name)} ${ev.confirmed || (es.length && es.every((e) => e.rule.confirmed)) ? '' : '<span class="tag q">추정/미확정</span>'} <span style="float:right">${pt(evPts)}</span></h3>${ev.note ? `<div class="note">${h(ev.note)}</div>` : ''}${ev.requires ? `<div class="note warn">참여 조건: ${h(ev.requires)}</div>` : ''}`;
-      if (!es.length) { html += '<p class="muted small">등록된 적립 조건이 없습니다.</p></div>'; continue; }
-      html += '<div class="tablewrap"><table><thead><tr><th>조건</th><th>날짜</th><th class="num">대상 구매액</th><th>구간</th><th class="num">적립</th><th>다음 구간</th></tr></thead><tbody>';
+      const evPts = evPoints(es);
+      const conf = ev.confirmed || (es.length && es.every((e) => e.rule.confirmed));
+      const tiersTxt = (r) => r.tiers.map((t) => `${tierMin(r, t.min)} ${t.points != null ? pt(t.points) : t.rate + '%'}`).join(' / ');
+      const one = es.length === 1 ? es[0].rule : null;
+      html += `<div class="ev"><div class="eh"><h3>${h(ev.name)} <span class="tag ${conf ? 'cat' : 'q'}">${conf ? '확정' : '추정'}</span>
+        ${one ? `<span class="tiers">${one.start === one.end ? C.md(one.start) : C.md(one.start) + '~' + C.md(one.end)} · ${one.aggregate === 'day' ? '당일 합산' : one.unit === 'episodes' ? '유료 회차 누적' : '기간 누적'} · ${h(targetName(one))} · ${h(tiersTxt(one))}</span>` : `<span class="tiers">${es.length ? (es[0].rule.aggregate === 'day' ? '날짜별 · 당일 합산' : '') : ''}</span>`}</h3><b>${pt(evPts)}</b></div>`;
+      if (ev.requires || (one && one.requires)) html += `<p class="req">참여 조건: ${h(ev.requires || one.requires)}</p>`;
+      if (ev.note) html += `<details class="small"><summary>자세히</summary><div class="muted">${h(ev.note)}</div></details>`;
+      if (!es.length) { html += '<p class="muted small">등록된 적립 조건이 없어요.</p></div>'; continue; }
+      html += `<div class="tablewrap"><table class="t"><thead><tr><th style="width:20%">${one ? '기간' : '날짜 · 대상'}</th><th style="width:26%">대상 ${es[0].rule.unit === 'episodes' ? '유료 회차' : '구매액'}</th><th style="width:12%">구간</th><th class="num" style="width:12%">적립</th><th style="width:30%">다음 구간</th></tr></thead><tbody>`;
       for (const e of es) {
         const r = e.rule;
-        const tiersTxt = r.tiers.map((t) => `${tierMin(r, t.min)}↑ ${t.points != null ? pt(t.points) : t.rate + '%'}`).join(' / ');
+        const top = r.tiers[r.tiers.length - 1].min;
         const bs = r.aggregate === 'day' ? e.buckets.filter((b) => b.sum > 0 || b.actionable) : e.buckets;
-        bs.forEach((b, i) => {
-          const top = r.tiers[r.tiers.length - 1].min;
+        for (const b of bs) {
+          const goal = b.next ? b.next.min : top;
           let nextTxt;
-          if (!b.next) nextTxt = '<span class="ok">최대 구간 달성</span>';
+          if (!b.next) nextTxt = '<span class="ok">최대 구간</span>';
           else if (!b.actionable) nextTxt = '<span class="muted">기간 지남</span>';
-          else {
-            const v = (x) => C.valOf(r, x);
-            const cands = consider.filter((c) => C.matchRule(r, c) && v(c) > 0)
-              .sort((a, b2) => { const A = v(a) >= b.next.gap, B = v(b2) >= b.next.gap; return A !== B ? (A ? -1 : 1) : A ? v(a) - v(b2) : v(b2) - v(a); })
-              .slice(0, 3);
-            nextTxt = `${b.key === '*' ? C.md(b.availFrom) + '~' : C.md(b.key)}에 <b>${fmtU(r, b.next.gap)}</b> 더 → <span class="ok">+${pt(b.next.add)}</span>` +
-              (cands.length ? `<div class="sugg">고민 목록 후보: ${cands.map((c) => `${h(c.title)}(${won(c.price)})`).join(', ')}</div>` : '');
-          }
-          html += `<tr class="${b.actionable ? '' : 'past'}">
-            ${i === 0 ? `<td rowspan="${bs.length}">${h(r.label || '')} <b>${h(r.targetText)}</b><div class="muted small">${h(tiersTxt)}</div></td>` : ''}
-            <td>${b.label}</td><td class="num">${fmtU(r, b.sum)}<div class="bar"><i style="width:${Math.min(100, b.sum / top * 100)}%"></i></div></td>
+          else nextTxt = `${b.key === '*' ? (b.availFrom === r.end ? C.md(r.end) : `${C.md(b.availFrom)}~${C.md(r.end)}`) + ' ' : ''}${r.list ? h(targetName(r)) + ' ' : ''}<b>${fmtU(r, b.next.gap)}</b> 더 → <span class="ok">+${pt(b.next.add)}</span>`;
+          html += `<tr class="${b.actionable ? '' : 'past'}"><td>${b.key === '*' ? `${C.md(r.start)} ~ ${C.md(r.end)}` : `${C.md(b.key)} ${h(targetName(r))}`}${!one ? `<div class="sub">${h(tiersTxt(r))}</div>` : ''}</td>
+            <td>${fmtU(r, b.sum).replace(/[원화]$/, '')} / ${fmtU(r, goal)}<span class="bar"><i style="width:${Math.min(100, b.sum / goal * 100)}%"></i></span></td>
             <td>${b.tierIdx >= 0 ? `${b.tierIdx + 1}구간` : '-'}</td><td class="num"><b>${pt(b.points)}</b></td><td>${nextTxt}</td></tr>`;
-        });
+        }
       }
       html += '</tbody></table></div></div>';
     }
     $('#calcEvents').innerHTML = html;
-  }
 
-  // ---------- 설정 ----------
-  function renderSettings() {
-    $('#eventsView').innerHTML = (EVENTS.events || []).map((ev) => `<div class="ev"><h3>${h(ev.name)} ${ev.confirmed ? '<span class="tag cat">확정</span>' : '<span class="tag q">추정/미확정</span>'}</h3>
-      ${ev.note ? `<div class="note">${h(ev.note)}</div>` : ''}
-      ${(ev.rules || []).length ? '<ul class="small">' + ev.rules.map((r) => `<li>${h(r.label || '')} ${r.start}${r.end && r.end !== r.start ? '~' + r.end : ''} · ${r.aggregate === 'day' ? '일별 합산' : '기간 합산'} · ${h((r.target && r.target.genres && r.target.genres.length) ? r.target.genres.join('·') : '전체 참여작')} · ${(r.tiers || []).map((t) => `${won(t.min)}↑ ${t.points != null ? pt(t.points) : t.rate + '%'}`).join(' / ')}</li>`).join('') + '</ul>' : '<p class="muted small">조건 없음</p>'}</div>`).join('');
-    $('#eventsOverride').value = S.eventsOverride || '';
-    $('#partCount').textContent = `마크다운 참여작 ${partCount().toLocaleString()}종 (저장소 ${Object.keys(PART_BASE).length.toLocaleString()} + 이 브라우저 ${Object.keys(PART).length.toLocaleString()})`;
+    // 날짜별 구매 계획
+    const byDay = {};
+    for (const p of all) (byDay[p.date] = byDay[p.date] || []).push(p);
+    const dayPts = {};
+    for (const e of evals) if (e.rule.aggregate === 'day') for (const b of e.buckets) dayPts[b.key] = (dayPts[b.key] || 0) + b.points;
+    const known = dayRuleDates();
+    const dates = [...new Set([...C.dateRange(period.start, period.end), ...Object.keys(byDay)])].sort();
+    const hidden = [];
+    const rows = dates.map((d) => {
+      const ps = byDay[d] || [];
+      const locked = d < base;
+      if (locked && !ps.length) { hidden.push(C.md(d)); return ''; }
+      const amt = sumPrice(ps.map((p) => p.item));
+      if (!ps.length) return `<tr><th scope="row">${C.md(d)}</th><td class="muted">구매 없음${known.has(d) ? '' : ' · 혜택 발표 전'}</td><td class="num">-</td><td class="num">-</td></tr>`;
+      const g = {};
+      ps.forEach((p) => (g[genreOf(p.item)] = (g[genreOf(p.item)] || 0) + 1));
+      const sumTxt = Object.entries(g).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${h(k)} ${n}`).join(' · ');
+      const names = ps.map((p) => h(p.item.title)).join(', ');
+      const works = ps.length > 4 ? `<details><summary><b>${sumTxt}</b> <span class="daynames">(${ps.length}종)</span></summary><div class="daynames">${names}</div></details>` : `<b>${sumTxt}</b> <span class="daynames">${names}</span>`;
+      const p = dayPts[d] || 0;
+      return `<tr class="${locked ? 'locked' : ''}"><th scope="row">${C.md(d)}${d < period.start || d > period.end ? ' <span class="tag q">기간 외</span>' : ''}</th><td>${works}</td><td class="num">${won(amt)}</td><td class="num"><b class="${p && !locked ? 'accent' : ''}">${p ? pt(p) : '-'}</b></td></tr>`;
+    }).join('');
+    $('#calcDays').innerHTML = `<thead><tr><th style="width:13%">날짜</th><th>작품</th><th class="num" style="width:16%">금액</th><th class="num" style="width:16%">적립</th></tr></thead><tbody>${rows}</tbody>`;
+    const periodPts = evPoints(evals.filter((e) => e.rule.aggregate !== 'day'));
+    $('#calcDaysNote').textContent = [hidden.length ? `구매가 없는 고정 날짜(${hidden.join('·')})는 숨김` : '', periodPts ? `기간 누적 적립 ${pt(periodPts)}는 날짜별 적립에 포함하지 않음` : ''].filter(Boolean).join(' · ');
   }
 
   // ---------- 렌더/탭 ----------
   function renderAll() {
-    renderSearch(); renderWish(); renderPlan(); renderSettings();
+    renderSearch(); renderWish();
     lastCalc = null;
-    if (S.ui.tab === 'calc') calc();
+    if (S.ui.tab === 'plan') calc();
+    renderPlan();
   }
   function switchTab(t) {
+    if (t !== 'plan') t = 'wish';
     S.ui.tab = t; save();
     document.querySelectorAll('#tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === t));
     document.querySelectorAll('.tab').forEach((s) => s.classList.toggle('hidden', s.id !== 'tab-' + t));
-    if (t === 'calc') calc();
+    if (t === 'plan') { calc(); renderPlan(); } else renderWish();
+    window.scrollTo(0, 0);
   }
+  const replan = () => { save(); lastCalc = null; if (S.ui.tab === 'plan') calc(); renderPlan(); renderWish(); };
 
   // ---------- 이벤트 바인딩 ----------
   function bind() {
@@ -454,30 +549,34 @@
       const fs = [...e.target.files]; if (!fs.length) return;
       doImport(await Promise.all(fs.map((f) => f.text()))); e.target.value = '';
     };
-    $('#searchQ').addEventListener('input', () => { searchCands = []; renderSearch(); });
+    $('#searchQ').addEventListener('input', renderSearch);
     $('#searchResults').addEventListener('click', (e) => {
       const b = e.target.closest('[data-add]'); if (!b) return;
       const item = $('#searchResults')._list[+b.dataset.add];
-      upsert(item, 'search'); save(); renderAll();
+      upsert(item, 'search'); save(); renderSearch(); renderWish(); toast(`‘${item.title}’ 추가`);
     });
-    ['#wishFilter', '#wishSourceFilter', '#wishMdOnly', '#wishHidePlanned'].forEach((s) => $(s).addEventListener('input', renderWish));
+    $('#wishHidePlanned').checked = S.ui.hidePlanned !== false;
+    $('#wishHidePlanned').addEventListener('input', (e) => { S.ui.hidePlanned = e.target.checked; save(); renderWish(); });
+    ['#wishFilter', '#wishSourceFilter'].forEach((s) => $(s).addEventListener('input', renderWish));
+    $('#genreChips').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-genre]'); if (!b) return;
+      const g = b.dataset.genre;
+      if (!g) S.ui.genres = [];
+      else S.ui.genres = S.ui.genres.includes(g) ? S.ui.genres.filter((x) => x !== g) : [...S.ui.genres, g];
+      save(); renderWish();
+    });
 
-    // 선택 체크박스 (공통)
     document.addEventListener('change', (e) => {
       const t = e.target;
       if (t.dataset.sel) { const s = sel[t.dataset.sel]; t.checked ? s.add(t.dataset.id) : s.delete(t.dataset.id); t.dataset.sel === 'wish' ? renderWish() : renderPlan(); }
       else if (t.dataset.all === 'wish') { filteredWish().forEach((i) => (t.checked ? sel.wish.add(i.id) : sel.wish.delete(i.id))); renderWish(); }
-      else if (t.dataset.all === 'plan') { planItems(S.ui.planCat).forEach((i) => (t.checked ? sel.plan.add(i.id) : sel.plan.delete(i.id))); renderPlan(); }
-      else if (t.dataset.gsel != null) { ($('#planBody')._groups[t.dataset.gsel] || []).forEach((i) => (t.checked ? sel.plan.add(i.id) : sel.plan.delete(i.id))); renderPlan(); }
-      else if (t.dataset.edit) {
-        const it = S.items[t.dataset.id];
-        if (t.dataset.edit === 'price') { it.price = P.toNum(t.value); it.priceEdited = true; } else if (t.dataset.edit === 'episodes') it.episodes = P.toNum(t.value); else it.genre = t.value.trim();
-        save(); lastCalc = null; renderPlan();
-      } else if (t.dataset.buymode) {
+      else if (t.dataset.allplan) { planItems(t.dataset.allplan).forEach((i) => (t.checked ? sel.plan.add(i.id) : sel.plan.delete(i.id))); renderPlan(); }
+      else if (t.dataset.gsel != null) { (planGroups[t.dataset.gsel] || []).forEach((id) => (t.checked ? sel.plan.add(id) : sel.plan.delete(id))); renderPlan(); }
+      else if (t.dataset.buymode) {
         const it = S.items[t.dataset.buymode], x = it.options[t.value];
         if (x) { it.buyMode = t.value; it.buyModeSet = true; it.price = x.price; it.episodes = x.episodes; it.priceEdited = false; }
-        save(); lastCalc = null; renderWish(); renderPlan();
-      } else if (t.dataset.pdate) { S.plan[t.dataset.pdate].date = t.value; save(); lastCalc = null; renderPlan(); }
+        replan();
+      } else if (t.dataset.pdate) { S.plan[t.dataset.pdate].date = t.value; replan(); }
     });
     $('#wishAddBtns').addEventListener('click', (e) => { const b = e.target.closest('[data-addcat]'); if (b) addToPlan(b.dataset.addcat); });
     $('#btnDelWish').onclick = () => {
@@ -485,36 +584,36 @@
       sel.wish.forEach((id) => { delete S.items[id]; delete S.plan[id]; }); sel.wish.clear(); save(); renderAll();
     };
 
-    $('#planCats').addEventListener('click', (e) => { const b = e.target.closest('[data-cat]'); if (!b) return; S.ui.planCat = b.dataset.cat; sel.plan.clear(); save(); renderPlan(); });
-    $('#btnMove').onclick = () => {
-      const to = $('#planMoveTo').value;
+    $('#planMoveBtns').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-move]'); if (!b) return;
+      const to = b.dataset.move;
       sel.plan.forEach((id) => (S.plan[id].cat = to));
       toast(`${sel.plan.size}종 → ${catName(to)}` + (to === 'buy' ? ' (구매일을 설정하세요)' : ''));
-      sel.plan.clear(); save(); renderAll();
-    };
+      sel.plan.clear(); replan();
+    });
     $('#btnSetDate').onclick = () => {
       const d = $('#planDate').value; if (!d || !sel.plan.size) return;
       sel.plan.forEach((id) => { S.plan[id].cat = 'buy'; S.plan[id].date = d; });
-      toast(`${sel.plan.size}종 구매일 ${d}`); sel.plan.clear(); save(); renderAll();
+      toast(`${sel.plan.size}종 구매일 ${C.md(d)}`); sel.plan.clear(); replan();
     };
-    $('#btnRemovePlan').onclick = () => { sel.plan.forEach((id) => delete S.plan[id]); sel.plan.clear(); save(); renderAll(); };
+    $('#btnRemovePlan').onclick = () => { sel.plan.forEach((id) => delete S.plan[id]); sel.plan.clear(); replan(); };
 
-    $('#baseDate').addEventListener('change', (e) => { S.baseDate = e.target.value; save(); calc(); });
-    $('#btnCalc').onclick = calc;
+    $('#baseDate').addEventListener('change', (e) => { S.baseDate = e.target.value; save(); calc(); renderPlan(); });
+    $('#btnCalc').onclick = () => { calc(1500); renderPlan(); toast('최적 배치 계산 완료'); };
+    $('#calcRecs').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-recadd]'); if (!b) return;
+      const id = b.dataset.recadd;
+      S.plan[id] = { cat: 'confirm', date: (S.plan[id] && S.plan[id].date) || '' };
+      toast(`‘${S.items[id].title}’ 확정에 추가`); replan();
+    });
 
-    $('#btnSaveEvents').onclick = async () => {
-      const v = $('#eventsOverride').value.trim();
-      if (v) { try { JSON.parse(v); } catch (e) { toast('JSON 형식 오류'); return; } }
-      S.eventsOverride = v; EVENTS = null; save(); await loadEvents(); renderAll(); toast('저장됨');
-    };
-    $('#btnClearPart').onclick = () => { if (confirm('참여작 목록을 비울까요?')) { PART = {}; savePart(); renderAll(); } };
     $('#btnExport').onclick = () => {
       const blob = new Blob([JSON.stringify({ state: S, participants: PART }, null, 1)], { type: 'application/json' });
       const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `ridi-markdown-backup-${todayKST()}.json`; a.click();
     };
     $('#fileImport').onchange = async (e) => {
       const f = e.target.files[0]; if (!f) return;
-      try { const d = JSON.parse(await f.text()); S = Object.assign(load(), d.state || {}); PART = d.participants || {}; save(); savePart(); EVENTS = null; await loadEvents(); renderAll(); toast('불러옴'); }
+      try { const d = JSON.parse(await f.text()); S = Object.assign(load(), d.state || {}); PART = d.participants || {}; save(); savePart(); renderAll(); toast('불러옴'); }
       catch (err) { toast('백업 파일 오류'); }
     };
     $('#btnReset').onclick = () => { if (confirm('모든 데이터를 지울까요?')) { localStorage.removeItem(LS); localStorage.removeItem(LS_PART); location.reload(); } };

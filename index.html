@@ -8,130 +8,123 @@
 </head>
 <body>
 <header>
-  <h1>리디 마크다운 포인트 계산기</h1>
-  <nav id="tabs">
+  <div class="hwrap">
+    <h1>리디 마크다운 포인트 계산기</h1>
+    <p id="eventInfo" class="muted small"></p>
+  </div>
+  <nav id="tabs" class="hwrap">
     <button data-tab="wish" class="on">① 원하는 작품</button>
-    <button data-tab="plan">② 구매 예정</button>
-    <button data-tab="calc">③ 포인트 계산</button>
-    <button data-tab="settings">설정</button>
+    <button data-tab="plan">② 구매 예정 · 포인트 계산</button>
   </nav>
-  <div id="eventInfo" class="muted small"></div>
 </header>
 
 <main>
   <!-- ① 원하는 작품 -->
-  <section id="tab-wish" class="tab">
-    <div class="grid2">
-      <div class="card">
+  <section id="tab-wish" class="tab layout">
+    <div class="col-side">
+      <section class="card">
         <h2>관심작품 불러오기</h2>
-        <p class="muted small">관심작품 데이터(JSON) 파일을 고르거나 내용을 붙여넣으세요. 마크다운 참여작·이벤트 대상작과 일치하는 작품만 목록에 추가됩니다.</p>
-        <div class="row wrap">
-          <label class="filebtn">파일 선택 <input id="interestFile" type="file" accept=".json,application/json" multiple></label>
-        </div>
-        <textarea id="importText" rows="5" placeholder="관심작품 응답 JSON 붙여넣기"></textarea>
-        <div class="row">
-          <button id="btnImport" class="primary">불러오기</button>
-        </div>
+        <p class="muted small">관심작품 데이터(JSON) 파일을 고르거나 내용을 붙여넣으세요. 마크다운 참여작·이벤트 대상작과 일치하는 작품만 추가되고, 여러 번 불러와도 같은 작품은 한 줄로 합쳐져요.</p>
+        <label class="filebtn">파일 선택 <input id="interestFile" type="file" accept=".json,application/json" multiple></label>
+        <textarea id="importText" rows="3" placeholder="관심작품 응답 JSON 붙여넣기"></textarea>
+        <button id="btnImport" class="primary block">불러오기</button>
         <div id="importMsg" class="small"></div>
-      </div>
+      </section>
 
-      <div class="card">
-        <h2>마크다운 참여작에서 추가</h2>
-        <div class="row">
-          <input id="searchQ" type="search" placeholder="마크다운 참여작에서 제목 / 작가 검색">
-        </div>
+      <section class="card">
+        <h2>참여작에서 추가</h2>
+        <input id="searchQ" type="search" placeholder="제목 / 작가 검색" aria-label="참여작 검색">
         <p class="muted small" id="searchHint"></p>
         <div id="searchResults" class="list"></div>
-      </div>
+      </section>
+
+      <details class="card backup">
+        <summary>데이터 백업 · 초기화</summary>
+        <div class="row wrap">
+          <button id="btnExport">백업 파일 저장</button>
+          <label class="filebtn">백업 불러오기 <input id="fileImport" type="file" accept=".json"></label>
+          <button id="btnReset" class="danger">전체 초기화</button>
+        </div>
+      </details>
     </div>
 
-    <div class="card">
+    <section class="card col-main">
       <div class="row between wrap">
         <h2>원하는 작품 목록 <span id="wishCount" class="muted"></span></h2>
         <div class="row wrap">
-          <input id="wishFilter" type="search" placeholder="목록 내 검색">
-          <select id="wishSourceFilter"><option value="">모든 출처</option></select>
-          <label class="small"><input id="wishMdOnly" type="checkbox"> 마크다운만</label>
-          <label class="small"><input id="wishHidePlanned" type="checkbox"> 예정목록에 있는 것 숨김</label>
+          <input id="wishFilter" type="search" placeholder="제목·작가 검색" aria-label="목록 내 검색">
+          <select id="wishSourceFilter" aria-label="출처"><option value="">모든 출처</option></select>
+          <label class="small"><input id="wishHidePlanned" type="checkbox"> 예정 목록에 넣은 것 숨김</label>
         </div>
       </div>
-      <div class="actionbar row wrap">
-        <span id="wishSelInfo" class="muted small">0개 선택</span>
-        <span class="muted small">구매 예정으로 →</span>
+      <div id="genreChips" class="chips" aria-label="장르 필터"></div>
+      <div class="actionbar">
+        <span id="wishSelInfo"></span>
+        <span class="grow"></span>
         <span id="wishAddBtns" class="row"></span>
-        <button id="btnDelWish" class="danger ghost">삭제</button>
+        <button id="btnDelWish" class="danger">삭제</button>
       </div>
-      <div class="tablewrap"><table id="wishTable"></table></div>
-    </div>
+      <div class="tablewrap"><table id="wishTable" class="t"></table></div>
+      <p class="muted small">같은 작품은 출처가 여러 개여도 한 줄로 합쳐져요. 회차 작품은 가격 아래에서 전체 / 할인구간을 고를 수 있어요.</p>
+    </section>
   </section>
 
-  <!-- ② 구매 예정 -->
-  <section id="tab-plan" class="tab hidden">
-    <div class="card">
-      <div id="planCats" class="cats"></div>
-      <div class="actionbar row wrap">
-        <span id="planSelInfo" class="muted small">0개 선택</span>
-        <select id="planMoveTo"></select>
-        <button id="btnMove" class="primary">분류 이동</button>
-        <span class="sep"></span>
-        <input id="planDate" type="date">
-        <button id="btnSetDate">구매일 설정(→구매)</button>
-        <span class="sep"></span>
-        <button id="btnRemovePlan" class="danger ghost">예정 목록에서 빼기</button>
+  <!-- ② 구매 예정 · 포인트 계산 -->
+  <section id="tab-plan" class="tab layout hidden">
+    <section class="card col-plan">
+      <h2>구매 예정 <span id="planTotal" class="muted"></span></h2>
+      <div class="selpanel">
+        <div class="row between"><b id="planSelInfo" class="accent"></b><span id="planSelAmt" class="bigamt"></span></div>
+        <div class="row wrap">
+          <span class="muted">이동</span>
+          <span id="planMoveBtns" class="row"></span>
+          <span class="grow"></span>
+          <button id="btnRemovePlan" class="danger">빼기</button>
+        </div>
+        <div class="row wrap">
+          <span class="muted">구매일</span>
+          <input id="planDate" type="date" aria-label="구매일">
+          <button id="btnSetDate">설정하고 구매로 이동</button>
+        </div>
       </div>
       <div id="planBody"></div>
-    </div>
-  </section>
+    </section>
 
-  <!-- ③ 포인트 계산 -->
-  <section id="tab-calc" class="tab hidden">
-    <div class="card">
-      <div class="row wrap">
-        <label>기준 날짜 <input id="baseDate" type="date"></label>
-        <button id="btnCalc" class="primary">최적 배치 계산</button>
-        <span class="muted small">기준 날짜 이전은 ‘구매’ 목록(구매일)으로 고정, 기준 날짜부터 ‘확정’ 목록을 최적 배치합니다.</span>
-      </div>
-      <div id="calcWarn" class="warn small"></div>
-      <div id="calcSummary" class="stats"></div>
-    </div>
-    <div class="card">
-      <h2>날짜별 구매 계획</h2>
-      <div id="calcDays"></div>
-    </div>
-    <div class="card">
-      <h2>이벤트별 적립 예상</h2>
-      <div id="calcEvents"></div>
-    </div>
-  </section>
+    <div class="col-calc">
+      <section class="card">
+        <div class="row wrap">
+          <h2 class="inline">포인트 계산</h2>
+          <label class="row">기준 날짜 <input id="baseDate" type="date"></label>
+          <button id="btnCalc" class="primary">최적 배치 계산</button>
+          <span id="baseInfo" class="muted small"></span>
+        </div>
+        <div id="calcWarn" class="notice small"></div>
+        <div id="calcSummary" class="stats"></div>
+      </section>
 
-  <!-- 설정 -->
-  <section id="tab-settings" class="tab hidden">
-    <div class="card">
-      <h2>이벤트 정보</h2>
-      <div id="eventsView"></div>
-      <details>
-        <summary>이벤트 JSON 로컬 덮어쓰기 (테스트용)</summary>
-        <p class="muted small">비워두고 저장하면 저장소의 data/events.json을 사용합니다.</p>
-        <textarea id="eventsOverride" rows="12"></textarea>
-        <button id="btnSaveEvents">저장</button>
-      </details>
-    </div>
-    <div class="card">
-      <h2>참여작 목록</h2>
-      <p class="small"><span id="partCount"></span> <button id="btnClearPart" class="ghost danger">비우기</button></p>
-    </div>
-    <div class="card">
-      <h2>백업</h2>
-      <div class="row wrap">
-        <button id="btnExport">백업 파일 저장</button>
-        <label class="filebtn">백업 불러오기 <input id="fileImport" type="file" accept=".json"></label>
-        <button id="btnReset" class="danger">전체 초기화</button>
-      </div>
+      <section class="card">
+        <h2>더 받을 수 있는 포인트</h2>
+        <div id="calcRecs"></div>
+        <p class="muted small">작품은 원하는 작품·고민·보관 중에서 조건에 맞는 것을, 필요한 금액에 가까운 순으로 보여줘요. 누르면 확정에 추가돼요. 추천끼리는 겹칠 수 있어요.</p>
+      </section>
+
+      <section class="card">
+        <h2>이벤트별 적립 예상</h2>
+        <div id="calcEvents"></div>
+      </section>
+
+      <section class="card">
+        <div class="row between wrap">
+          <h2>날짜별 구매 계획</h2>
+          <span class="muted small">회색 = 고정(기준일 이전) · 작품이 많은 날은 접혀요</span>
+        </div>
+        <div class="tablewrap"><table id="calcDays" class="t"></table></div>
+        <p id="calcDaysNote" class="muted small"></p>
+      </section>
     </div>
   </section>
 </main>
 
-<datalist id="genreList"></datalist>
 <div id="toast"></div>
 
 <script src="js/parsers.js"></script>
