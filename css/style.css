@@ -97,7 +97,11 @@ details summary { cursor: pointer; color: var(--muted); }
 
 /* 계획 분류 */
 .catblock { display: flex; flex-direction: column; gap: 6px; margin-top: 12px; }
-.catblock .ch { display: flex; justify-content: space-between; align-items: baseline; }
+.catblock .ch { display: flex; justify-content: space-between; align-items: baseline; cursor: pointer; list-style: none; padding: 4px 2px; border-radius: 6px; }
+.catblock .ch::-webkit-details-marker { display: none; }
+.catblock .ch:hover { background: #F2F4F7; }
+.catblock .ch h3::before { content: '▾'; display: inline-block; width: 1em; color: var(--muted); transition: transform .15s; }
+.catblock:not([open]) .ch h3::before { transform: rotate(-90deg); }
 
 /* 계산 */
 .stats { display: flex; flex-wrap: wrap; gap: 12px; }

@@ -411,7 +411,9 @@
       for (const it of arr) (groups[genreOf(it)] = groups[genreOf(it)] || []).push(it);
       const third = c.k === 'buy' ? '구매일' : c.k === 'confirm' ? '배치' : '';
       const allOn = arr.length && arr.every((i) => sel.plan.has(i.id));
-      let html = `<div class="catblock"><div class="ch"><h3>${c.n} <span class="muted" style="font-weight:400">${arr.length}종${CAT_NOTE[c.k] ? ' · ' + CAT_NOTE[c.k] : ''}</span></h3><b>${won(sumPrice(arr))}</b></div>
+      const closed = (S.ui.closedCats || []).includes(c.k);
+      const selN = arr.filter((i) => sel.plan.has(i.id)).length;
+      let html = `<details class="catblock" data-catbox="${c.k}" ${closed ? '' : 'open'}><summary class="ch"><h3>${c.n} <span class="muted" style="font-weight:400">${arr.length}종${CAT_NOTE[c.k] ? ' · ' + CAT_NOTE[c.k] : ''}${selN ? ` · <span class="accent">${selN}개 선택</span>` : ''}</span></h3><b>${won(sumPrice(arr))}</b></summary>
         <div class="tablewrap"><table class="t"><thead><tr><th style="width:7%"><input type="checkbox" data-allplan="${c.k}" aria-label="${c.n} 전체 선택" ${allOn ? 'checked' : ''} ${arr.length ? '' : 'disabled'}></th><th>제목</th><th class="num" style="width:22%">가격</th>${third ? `<th style="width:25%">${third}</th>` : ''}</tr></thead><tbody>`;
       if (!arr.length) html += `<tr><td colspan="4" class="muted">작품 없음</td></tr>`;
       for (const g of Object.keys(groups).sort((a, b) => sumPrice(groups[b]) - sumPrice(groups[a]))) {
@@ -426,7 +428,7 @@
           ${c.k === 'buy' ? `<td><input type="date" data-pdate="${h(it.id)}" value="${h(it.plan.date)}" min="${EVENTS.period.start}" max="${EVENTS.period.end}" aria-label="구매일">${it.plan.date ? '' : '<div class="sub warn">날짜 필요</div>'}</td>` : ''}
           ${c.k === 'confirm' ? `<td class="accent">${assign[it.id] ? '→ ' + C.md(assign[it.id]) : '-'}</td>` : ''}</tr>`).join('');
       }
-      return html + '</tbody></table></div></div>';
+      return html + '</tbody></table></div></details>';
     }).join('');
   }
   function clampDate(d) { return C.minD(C.maxD(d, EVENTS.period.start), EVENTS.period.end); }
@@ -708,6 +710,12 @@
       sel.wish.forEach((id) => { delete S.items[id]; delete S.plan[id]; }); sel.wish.clear(); save(); renderAll();
     };
 
+    $('#planBody').addEventListener('toggle', (e) => {
+      const d = e.target.closest('[data-catbox]'); if (!d) return;
+      const k = d.dataset.catbox, set = new Set(S.ui.closedCats || []);
+      d.open ? set.delete(k) : set.add(k);
+      S.ui.closedCats = [...set]; save();
+    }, true);
     $('#planMoveBtns').addEventListener('click', (e) => {
       const b = e.target.closest('[data-move]'); if (!b) return;
       const to = b.dataset.move;
