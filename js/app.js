@@ -429,7 +429,7 @@
   }
   function recWorks(r, gap) {
     const v = (x) => C.valOf(r, x);
-    return itemsArr().filter((it) => !S.plan[it.id] || ['consider', 'keep'].includes(S.plan[it.id].cat))
+    return itemsArr().filter((it) => S.plan[it.id] && S.plan[it.id].cat === 'consider')
       .map((it) => ({ ...it, inLists: inListsOf(it) }))
       .filter((it) => addable(it) && C.matchRule(r, it) && v(it) > 0)
       .sort((a, b) => { const A = v(a) >= gap, B = v(b) >= gap; return A !== B ? (A ? -1 : 1) : A ? v(a) - v(b) : v(b) - v(a); })
@@ -463,7 +463,7 @@
         <span class="what"><b>${x.when}</b>에 <b>${h(targetName(x.r))}</b>${josa(targetName(x.r))} <b>${fmtU(x.r, x.gap)}</b> 이상 더 사면</span>
         <span class="gain">+${pt(x.best.gain)}</span>
         <span class="muted small">${h(x.parts.join(' · '))}${x.eff != null ? ` · 효율 ${(x.eff * 100).toFixed(1)}%` : ''}</span></div>
-        <div class="works"><span class="muted small">${works.length ? `조건에 맞는 작품 ${works.length === 5 ? '상위 5종' : works.length + '종'}` : '원하는 작품 중 조건에 맞는 작품 없음 · 참여작에서 검색해 보세요'}</span>
+        <div class="works"><span class="muted small">${works.length ? `조건에 맞는 작품 ${works.length === 5 ? '상위 5종' : works.length + '종'}` : '고민 목록에 조건에 맞는 작품 없음'}</span>
         ${works.map((w) => `<button data-recadd="${h(w.id)}" title="확정에 추가">${h(w.title)} · ${C.valOf(x.r, w) && x.r.unit === 'episodes' ? w.episodes + '화' : won(w.price)}</button>`).join('')}</div></div>`;
     }).join('') : '<p class="muted">지금 계획에서 더 살 만한 구간이 없어요.</p>';
 
