@@ -30,13 +30,15 @@
           start: r.start || cfg.period.start,
           end: r.end || r.start || cfg.period.end,
           aggregate: r.aggregate === 'day' ? 'day' : 'period',
+          unit: r.unit === 'episodes' ? 'episodes' : 'amount',
+          requires: r.requires || ev.requires || '',
           tiers,
           maxPoints: r.maxPoints || null,
           genres: expandGenres(t.genres, cfg.genreGroups),
           exGenres: expandGenres(t.excludeGenres, cfg.genreGroups),
           bookIds: (t.bookIds || []).map(String),
           markdownOnly: t.markdownOnly !== false,
-          targetText: describeTarget(t)
+          targetText: describeTarget(t) + (r.targetNote ? ` (${r.targetNote})` : '')
         });
       }
     }
@@ -49,6 +51,9 @@
     if (t.excludeGenres && t.excludeGenres.length) s += ` (제외: ${t.excludeGenres.join('·')})`;
     return s;
   }
+
+  // 규칙이 세는 값: 금액(원) 또는 유료 회차 수(화)
+  const valOf = (r, item) => Number(r.unit === 'episodes' ? item.episodes : item.price) || 0;
 
   function matchRule(r, item) {
     if (r.markdownOnly && item.md !== true) return false;
@@ -92,13 +97,14 @@
     const R = rules.length;
     const itemRules = flex.map((it) => rules.map((r, k) => (matchRule(r, it) ? k : -1)).filter((k) => k >= 0));
     const price = flex.map((it) => Number(it.price) || 0);
+    const val = flex.map((it) => rules.map((r) => valOf(r, it)));
 
     const base = rules.map(() => new Map());
     for (const f of fixed) {
       rules.forEach((r, k) => {
         if (!matchRule(r, f.item)) return;
         const b = bucketOf(r, f.date);
-        if (b != null) base[k].set(b, (base[k].get(b) || 0) + (Number(f.item.price) || 0));
+        if (b != null) base[k].set(b, (base[k].get(b) || 0) + valOf(r, f.item));
       });
     }
 
@@ -114,7 +120,7 @@
         const r = rules[k];
         const a = bucketOf(r, from), b = bucketOf(r, to);
         if (a === b) continue;
-        const p = price[i];
+        const p = val[i][k];
         if (a != null) { const s = sums[k].get(a) || 0; d += tp(k, s - p) - tp(k, s); }
         if (b != null) { const s = sums[k].get(b) || 0; d += tp(k, s + p) - tp(k, s); }
       }
@@ -126,8 +132,8 @@
         const r = rules[k];
         const a = bucketOf(r, from), b = bucketOf(r, to);
         if (a === b) continue;
-        if (a != null) sums[k].set(a, (sums[k].get(a) || 0) - price[i]);
-        if (b != null) sums[k].set(b, (sums[k].get(b) || 0) + price[i]);
+        if (a != null) sums[k].set(a, (sums[k].get(a) || 0) - val[i][k]);
+        if (b != null) sums[k].set(b, (sums[k].get(b) || 0) + val[i][k]);
       }
       assign[i] = to;
     };
@@ -219,7 +225,7 @@
       } else keys.push('*');
       for (const key of keys) {
         const ps = matched.filter((p) => bucketOf(r, p.date) === key);
-        const sum = ps.reduce((a, p) => a + (Number(p.item.price) || 0), 0);
+        const sum = ps.reduce((a, p) => a + valOf(r, p.item), 0);
         const t = tierOf(r, sum);
         const next = r.tiers[t.idx + 1];
         const lastDay = key === '*' ? r.end : key;
@@ -258,5 +264,5 @@
     return `${+m}/${+dd}(${w})`;
   }
 
-  window.RidiCalc = { flattenRules, matchRule, tierOf, optimize, evaluate, dateRange, maxD, minD, md, norm };
+  window.RidiCalc = { flattenRules, matchRule, valOf, tierOf, optimize, evaluate, dateRange, maxD, minD, md, norm };
 })();

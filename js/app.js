@@ -28,6 +28,8 @@
   const $ = (s) => document.querySelector(s);
   const h = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const won = (n) => (n == null || n === '' ? '-' : Number(n).toLocaleString('ko-KR') + '원');
+  const fmtU = (r, n) => (r.unit === 'episodes' ? Number(n || 0).toLocaleString('ko-KR') + '화' : won(n));
+  const tierMin = (r, m) => (r.unit === 'episodes' ? m + '화' : (m / 10000).toLocaleString() + '만');
   const pt = (n) => Number(n || 0).toLocaleString('ko-KR') + 'P';
   const normT = (s) => C.norm(s).replace(/[^\p{L}\p{N}]/gu, '');
   function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('on'), 2200); }
@@ -76,6 +78,7 @@
     if (!cur) {
       S.items[id] = {
         id, title: b.title, author: b.author || '', genre: b.genre || '', price: b.price != null ? b.price : null,
+        episodes: b.episodes != null ? b.episodes : null,
         md: b.md === true || isParticipant(b) ? true : b.md === false ? false : null,
         sources: [source], added: Date.now()
       };
@@ -83,6 +86,7 @@
     }
     for (const k of ['author', 'genre']) if (!cur[k] && b[k]) cur[k] = b[k];
     if (b.price != null && !cur.priceEdited) cur.price = b.price;
+    if (b.episodes != null && cur.episodes == null) cur.episodes = b.episodes;
     if (b.md === true || isParticipant(b)) cur.md = true;
     if (!cur.sources.includes(source)) cur.sources.push(source);
     return 'upd';
@@ -199,16 +203,17 @@
     for (const id of [...sel.wish]) if (!S.items[id]) sel.wish.delete(id);
     $('#wishCount').textContent = `${list.length} / ${itemsArr().length}종`;
     const allOn = list.length && list.every((i) => sel.wish.has(i.id));
-    $('#wishTable').innerHTML = `<thead><tr><th><input type="checkbox" data-all="wish" ${allOn ? 'checked' : ''}></th><th>제목</th><th>장르</th><th class="num">가격</th><th>마크다운</th><th>출처</th><th>예정</th></tr></thead><tbody>` +
+    $('#wishTable').innerHTML = `<thead><tr><th><input type="checkbox" data-all="wish" ${allOn ? 'checked' : ''}></th><th>제목</th><th>장르</th><th class="num">가격</th><th class="num">유료 회차</th><th>마크다운</th><th>출처</th><th>예정</th></tr></thead><tbody>` +
       (list.length ? list.map((it) => `<tr class="${sel.wish.has(it.id) ? 'sel' : ''}">
         <td><input type="checkbox" data-sel="wish" data-id="${h(it.id)}" ${sel.wish.has(it.id) ? 'checked' : ''}></td>
         <td>${h(it.title)}<div class="muted small">${h(it.author)}</div></td>
         <td><input class="inl" list="genreList" data-edit="genre" data-id="${h(it.id)}" value="${h(it.genre)}"></td>
         <td class="num"><input class="inl price" type="number" data-edit="price" data-id="${h(it.id)}" value="${it.price != null ? it.price : ''}"></td>
+        <td class="num"><input class="inl price" type="number" placeholder="화" data-edit="episodes" data-id="${h(it.id)}" value="${it.episodes != null ? it.episodes : ''}"></td>
         <td><a href="#" data-togglemd="${h(it.id)}">${mdTag(it.md)}</a></td>
         <td>${it.sources.map((s) => `<span class="tag">${SRC_NAMES[s] || s}</span>`).join('')}</td>
         <td>${S.plan[it.id] ? `<span class="tag cat">${catName(S.plan[it.id].cat)}</span>` : ''}</td></tr>`).join('')
-        : '<tr><td colspan="7" class="muted">작품이 없습니다. 위에서 불러오거나 검색해 추가하세요.</td></tr>') + '</tbody>';
+        : '<tr><td colspan="8" class="muted">작품이 없습니다. 위에서 불러오거나 검색해 추가하세요.</td></tr>') + '</tbody>';
     $('#wishSelInfo').textContent = `${sel.wish.size}개 선택`;
     $('#wishTargetCat').innerHTML = CATS.map((c) => `<option value="${c.k}" ${c.k === 'consider' ? 'selected' : ''}>→ ${c.n}</option>`).join('');
   }
@@ -322,8 +327,8 @@
       const locked = d < base;
       const dbs = dayBuckets[d] || [];
       const pts = dbs.reduce((a, x) => a + x.b.points, 0);
-      const hints = dbs.filter((x) => x.b.next && !locked).map((x) => `<div class="bk"><span>${h(x.e.rule.eventName)} · ${h(x.e.rule.targetText)}: ${won(x.b.next.gap)} 더 사면</span><span class="ok">+${pt(x.b.next.add)}</span></div>`);
-      const earned = dbs.filter((x) => x.b.points).map((x) => `<div class="bk"><span>${h(x.e.rule.eventName)} · ${h(x.e.rule.targetText)} (${won(x.b.sum)})</span><b>${pt(x.b.points)}</b></div>`);
+      const hints = dbs.filter((x) => x.b.next && !locked).map((x) => `<div class="bk"><span>${h(x.e.rule.eventName)} · ${h(x.e.rule.targetText)}: ${fmtU(x.e.rule, x.b.next.gap)} 더 사면</span><span class="ok">+${pt(x.b.next.add)}</span></div>`);
+      const earned = dbs.filter((x) => x.b.points).map((x) => `<div class="bk"><span>${h(x.e.rule.eventName)} · ${h(x.e.rule.targetText)} (${fmtU(x.e.rule, x.b.sum)})</span><b>${pt(x.b.points)}</b></div>`);
       const empty = !ps.length && !earned.length && !hints.length;
       return `<div class="day ${locked ? 'locked' : ''} ${empty ? 'empty' : ''}">
         <div class="dh"><b>${C.md(d)} ${locked ? '<span class="tag">고정</span>' : ''}${days.includes(d) ? '' : '<span class="tag q">기간 외</span>'}</b>
@@ -339,12 +344,12 @@
     for (const ev of EVENTS.events || []) {
       const es = evGroups[ev.id] || [];
       const evPts = es.reduce((a, e) => a + e.points, 0);
-      html += `<div class="ev"><h3>${h(ev.name)} ${ev.confirmed ? '' : '<span class="tag q">추정/미확정</span>'} <span style="float:right">${pt(evPts)}</span></h3>${ev.note ? `<div class="note">${h(ev.note)}</div>` : ''}`;
+      html += `<div class="ev"><h3>${h(ev.name)} ${ev.confirmed ? '' : '<span class="tag q">추정/미확정</span>'} <span style="float:right">${pt(evPts)}</span></h3>${ev.note ? `<div class="note">${h(ev.note)}</div>` : ''}${ev.requires ? `<div class="note warn">참여 조건: ${h(ev.requires)}</div>` : ''}`;
       if (!es.length) { html += '<p class="muted small">등록된 적립 조건이 없습니다.</p></div>'; continue; }
       html += '<div class="tablewrap"><table><thead><tr><th>조건</th><th>날짜</th><th class="num">대상 구매액</th><th>구간</th><th class="num">적립</th><th>다음 구간</th></tr></thead><tbody>';
       for (const e of es) {
         const r = e.rule;
-        const tiersTxt = r.tiers.map((t) => `${(t.min / 10000).toLocaleString()}만↑ ${t.points != null ? pt(t.points) : t.rate + '%'}`).join(' / ');
+        const tiersTxt = r.tiers.map((t) => `${tierMin(r, t.min)}↑ ${t.points != null ? pt(t.points) : t.rate + '%'}`).join(' / ');
         const bs = r.aggregate === 'day' ? e.buckets.filter((b) => b.sum > 0 || b.actionable) : e.buckets;
         bs.forEach((b, i) => {
           const top = r.tiers[r.tiers.length - 1].min;
@@ -352,15 +357,16 @@
           if (!b.next) nextTxt = '<span class="ok">최대 구간 달성</span>';
           else if (!b.actionable) nextTxt = '<span class="muted">기간 지남</span>';
           else {
-            const cands = consider.filter((c) => C.matchRule(r, c) && c.price != null)
-              .sort((a, b2) => { const A = a.price >= b.next.gap, B = b2.price >= b.next.gap; return A !== B ? (A ? -1 : 1) : A ? a.price - b2.price : b2.price - a.price; })
+            const v = (x) => C.valOf(r, x);
+            const cands = consider.filter((c) => C.matchRule(r, c) && v(c) > 0)
+              .sort((a, b2) => { const A = v(a) >= b.next.gap, B = v(b2) >= b.next.gap; return A !== B ? (A ? -1 : 1) : A ? v(a) - v(b2) : v(b2) - v(a); })
               .slice(0, 3);
-            nextTxt = `${b.key === '*' ? C.md(b.availFrom) + '~' : C.md(b.key)}에 <b>${won(b.next.gap)}</b> 더 → <span class="ok">+${pt(b.next.add)}</span>` +
+            nextTxt = `${b.key === '*' ? C.md(b.availFrom) + '~' : C.md(b.key)}에 <b>${fmtU(r, b.next.gap)}</b> 더 → <span class="ok">+${pt(b.next.add)}</span>` +
               (cands.length ? `<div class="sugg">고민 목록 후보: ${cands.map((c) => `${h(c.title)}(${won(c.price)})`).join(', ')}</div>` : '');
           }
           html += `<tr class="${b.actionable ? '' : 'past'}">
             ${i === 0 ? `<td rowspan="${bs.length}">${h(r.label || '')} <b>${h(r.targetText)}</b><div class="muted small">${h(tiersTxt)}</div></td>` : ''}
-            <td>${b.label}</td><td class="num">${won(b.sum)}<div class="bar"><i style="width:${Math.min(100, b.sum / top * 100)}%"></i></div></td>
+            <td>${b.label}</td><td class="num">${fmtU(r, b.sum)}<div class="bar"><i style="width:${Math.min(100, b.sum / top * 100)}%"></i></div></td>
             <td>${b.tierIdx >= 0 ? `${b.tierIdx + 1}구간` : '-'}</td><td class="num"><b>${pt(b.points)}</b></td><td>${nextTxt}</td></tr>`;
         });
       }
@@ -430,7 +436,7 @@
       else if (t.dataset.gsel != null) { ($('#planBody')._groups[t.dataset.gsel] || []).forEach((i) => (t.checked ? sel.plan.add(i.id) : sel.plan.delete(i.id))); renderPlan(); }
       else if (t.dataset.edit) {
         const it = S.items[t.dataset.id];
-        if (t.dataset.edit === 'price') { it.price = P.toNum(t.value); it.priceEdited = true; } else it.genre = t.value.trim();
+        if (t.dataset.edit === 'price') { it.price = P.toNum(t.value); it.priceEdited = true; } else if (t.dataset.edit === 'episodes') it.episodes = P.toNum(t.value); else it.genre = t.value.trim();
         save(); lastCalc = null; renderPlan();
       } else if (t.dataset.pdate) { S.plan[t.dataset.pdate].date = t.value; save(); lastCalc = null; renderPlan(); }
     });

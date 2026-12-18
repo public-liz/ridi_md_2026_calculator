@@ -6,6 +6,7 @@
     title: ['title', 'book_title', 'bookTitle', 'series_title', 'web_title', 'name'],
     author: ['author', 'authors', 'author_name', 'authorName', 'writer', 'author1'],
     price: ['sale_price', 'salePrice', 'selling_price', 'sellingPrice', 'final_price', 'discounted_price', 'buy_price', 'price'],
+    episodes: ['episodes', 'episode_count', 'episodeCount', 'paid_episode_count', 'purchased_count', 'book_count', 'bookCount', 'total_count'],
     genre: ['genre', 'genre_name', 'category_name', 'categoryName', 'category', 'categories', 'parent_category_name']
   };
 
@@ -82,6 +83,7 @@
       author: (pick(obj, KEYS.author) || '').toString().trim(),
       genre: (pick(obj, KEYS.genre) || '').toString().trim(),
       price: findPrice(obj),
+      episodes: toNum(pick(obj, KEYS.episodes, 1)),
       md: detectMarkdown(obj)
     };
   }
