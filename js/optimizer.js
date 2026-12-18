@@ -32,6 +32,7 @@
           aggregate: r.aggregate === 'day' ? 'day' : 'period',
           unit: r.unit === 'episodes' ? 'episodes' : 'amount',
           requires: r.requires || ev.requires || '',
+          slot: r.slot || null,
           tiers,
           maxPoints: r.maxPoints || null,
           genres: expandGenres(t.genres, cfg.genreGroups),

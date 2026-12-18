@@ -347,9 +347,9 @@
     return S.baseDate;
   }
   const evPoints = (evals) => evals.reduce((a, e) => a + e.points, 0);
-  const dayRuleDates = (conf) => new Set(RULES.filter((r) => (r.aggregate === 'day' || r.eventId === 'today') && (conf == null || !!r.confirmed === conf)).flatMap((r) => C.dateRange(r.start, r.end)));
+  const dayRuleDates = (conf) => new Set(RULES.filter((r) => (r.aggregate === 'day' || r.eventId === 'today' || r.slot) && (conf == null || !!r.confirmed === conf)).flatMap((r) => (r.slot ? C.dateRange(r.slot.start, r.slot.end) : C.dateRange(r.start, r.end))));
   // 그날 적용되는 오늘의 혜택 요약
-  const todayRulesOn = (d) => RULES.filter((r) => r.eventId === 'today' && r.start <= d && d <= r.end);
+  const todayRulesOn = (d) => RULES.filter((r) => (r.slot ? r.slot.start <= d && d <= r.slot.end : r.eventId === 'today' && r.start <= d && d <= r.end));
   function calc(timeMs) {
     const base = getBaseDate();
     const period = EVENTS.period;
@@ -507,7 +507,7 @@
     for (const p of all) (byDay[p.date] = byDay[p.date] || []).push(p);
     const dayPts = {};
     for (const e of evals) if (e.rule.aggregate === 'day') for (const b of e.buckets) dayPts[b.key] = (dayPts[b.key] || 0) + b.points;
-    const dayInfo = (d) => todayRulesOn(d).map((r) => `<div class="sub">오늘의 혜택${r.aggregate === 'day' ? '' : '(' + C.md(r.start).replace(/\(.\)/, '') + '~' + C.md(r.end).replace(/\(.\)/, '') + ' 합산)'} · ${h(targetName(r))} ${r.tiers.map((t) => tierMin(r, t.min) + ' ' + pt(t.points)).join(' / ')}${r.confirmed ? '' : ' <span class="tag q">추정</span>'}</div>`).join('');
+    const dayInfo = (d) => todayRulesOn(d).map((r) => `<div class="sub">${r.slot ? h(r.eventName) + '(' + C.md(r.start).replace(/\(.\)/, '') + '~' + C.md(r.end).replace(/\(.\)/, '') + ' 누적)' : '오늘의 혜택' + (r.aggregate === 'day' ? '' : '(' + C.md(r.start).replace(/\(.\)/, '') + '~' + C.md(r.end).replace(/\(.\)/, '') + ' 합산)')} · ${h(targetName(r))} ${r.tiers.map((t) => tierMin(r, t.min) + ' ' + pt(t.points)).join(' / ')}${r.confirmed ? '' : ' <span class="tag q">추정</span>'}</div>`).join('');
     const dates = [...new Set([...C.dateRange(period.start, period.end), ...Object.keys(byDay)])].sort();
     const hidden = [];
     const rows = dates.map((d) => {
