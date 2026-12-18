@@ -1,7 +1,7 @@
 {
   "updated": "2026-12-18",
   "period": {
-    "start": "2026-12-15",
+    "start": "2026-12-14",
     "end": "2026-12-31"
   },
   "genres": [
@@ -127,9 +127,46 @@
     {
       "id": "belcance",
       "name": "벨캉스",
-      "note": "정보 대기 중",
-      "confirmed": false,
-      "rules": []
+      "note": "12/14(월) 00:00 ~ 12/21(월) 23:59 · BL웹툰 카테고리 유료 이용 금액 기간 누적, 최고 단계 1회 지급 · 12/30 지급, 지급일로부터 7일 사용",
+      "confirmed": true,
+      "rules": [
+        {
+          "id": "belcance-period",
+          "label": "기간 누적",
+          "start": "2026-12-14",
+          "end": "2026-12-21",
+          "aggregate": "period",
+          "target": {
+            "genres": [
+              "BL웹툰"
+            ],
+            "markdownOnly": false
+          },
+          "tiers": [
+            {
+              "min": 10000,
+              "points": 500
+            },
+            {
+              "min": 20000,
+              "points": 1000
+            },
+            {
+              "min": 30000,
+              "points": 1500
+            },
+            {
+              "min": 50000,
+              "points": 2500
+            },
+            {
+              "min": 100000,
+              "points": 5000
+            }
+          ]
+        }
+      ],
+      "requires": "이벤트 페이지에서 ‘벨캉스 체크인’"
     }
   ]
 }
