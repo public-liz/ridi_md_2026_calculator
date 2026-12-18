@@ -365,7 +365,8 @@
     const unconf = [...new Set(RULES.filter((r) => !r.confirmed).map((r) => r.eventName))];
     if (unconf.length) warns.push(`추정치 포함: ${unconf.join(', ')} — 실제 공지와 다를 수 있어요`);
     const confD = [...dayRuleDates(true)].sort(), estD = [...dayRuleDates(false)].sort();
-    const none = days.filter((d) => !confD.includes(d) && !estD.includes(d));
+    const infoD = (EVENTS.infoDays || []).map((x) => x.date);
+    const none = days.filter((d) => !confD.includes(d) && !estD.includes(d) && !infoD.includes(d));
     warns.push(`오늘의 혜택: ${confD.length ? confD.map(C.md).join(', ') + ' 확정' : '확정 없음'}${estD.length ? ` · ${estD.map((d) => C.md(d).replace(/\(.\)/, '')).join(', ')}는 작년 기준 추정` : ''}${none.length ? ` · ${none.map((d) => C.md(d).replace(/\(.\)/, '')).join(', ')}는 정보 없음` : ''}`);
 
     const res = C.optimize(RULES, fixed, flex, days, { timeMs: timeMs || 400 });
@@ -508,6 +509,7 @@
     const dayPts = {};
     for (const e of evals) if (e.rule.aggregate === 'day') for (const b of e.buckets) dayPts[b.key] = (dayPts[b.key] || 0) + b.points;
     const dayInfo = (d) => todayRulesOn(d).map((r) => `<div class="sub">${r.slot ? h(r.eventName) + '(' + C.md(r.start).replace(/\(.\)/, '') + '~' + C.md(r.end).replace(/\(.\)/, '') + ' 누적)' : '오늘의 혜택' + (r.aggregate === 'day' ? '' : '(' + C.md(r.start).replace(/\(.\)/, '') + '~' + C.md(r.end).replace(/\(.\)/, '') + ' 합산)')} · ${h(targetName(r))} ${r.tiers.map((t) => tierMin(r, t.min) + ' ' + pt(t.points)).join(' / ')}${r.confirmed ? '' : ' <span class="tag q">추정</span>'}</div>`).join('');
+    const infoText = (d) => ((EVENTS.infoDays || []).find((x) => x.date === d) || {}).text || '';
     const dates = [...new Set([...C.dateRange(period.start, period.end), ...Object.keys(byDay)])].sort();
     const hidden = [];
     const rows = dates.map((d) => {
@@ -515,7 +517,7 @@
       const locked = d < base;
       if (locked && !ps.length) { hidden.push(C.md(d)); return ''; }
       const amt = sumPrice(ps.map((p) => p.item));
-      if (!ps.length) return `<tr><th scope="row">${C.md(d)}</th><td><span class="muted">구매 없음${todayRulesOn(d).length ? '' : ' · 오늘의 혜택 정보 없음'}</span>${dayInfo(d)}</td><td class="num">-</td><td class="num">-</td></tr>`;
+      if (!ps.length) return `<tr><th scope="row">${C.md(d)}</th><td><span class="muted">구매 없음${todayRulesOn(d).length || infoText(d) ? '' : ' · 오늘의 혜택 정보 없음'}</span>${infoText(d) ? `<div class="sub">${h(infoText(d))}</div>` : ''}${dayInfo(d)}</td><td class="num">-</td><td class="num">-</td></tr>`;
       const g = {};
       ps.forEach((p) => (g[genreOf(p.item)] = (g[genreOf(p.item)] || 0) + 1));
       const sumTxt = Object.entries(g).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${h(k)} ${n}`).join(' · ');
