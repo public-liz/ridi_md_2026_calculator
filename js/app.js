@@ -740,13 +740,27 @@
     });
 
     $('#btnExport').onclick = () => {
-      const blob = new Blob([JSON.stringify({ state: S, participants: PART }, null, 1)], { type: 'application/json' });
-      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `ridi-markdown-backup-${todayKST()}.json`; a.click();
+      const data = { format: 'ridi-md-backup', v: 1, savedAt: new Date().toISOString(), state: S, participants: PART };
+      const blob = new Blob([JSON.stringify(data, null, 1)], { type: 'application/json' });
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `ridi-markdown-backup-${todayKST()}.json`;
+      document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+      toast(`백업 저장 · 작품 ${itemsArr().length}종, 구매 예정 ${Object.keys(S.plan).length}종`);
     };
     $('#fileImport').onchange = async (e) => {
-      const f = e.target.files[0]; if (!f) return;
-      try { const d = JSON.parse(await f.text()); S = Object.assign(load(), d.state || {}); PART = d.participants || {}; save(); savePart(); renderAll(); toast('불러옴'); }
-      catch (err) { toast('백업 파일 오류'); }
+      const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+      let d;
+      try { d = JSON.parse(await f.text()); } catch (err) { toast('백업 파일을 읽지 못했어요 (JSON 아님)'); return; }
+      const st = d && d.state;
+      if (!st || typeof st !== 'object' || typeof st.items !== 'object' || typeof st.plan !== 'object') { toast('이 계산기의 백업 파일이 아니에요'); return; }
+      const n = Object.keys(st.items).length, m = Object.keys(st.plan).length;
+      if (!confirm(`백업을 불러오면 지금 데이터가 바뀝니다.\n작품 ${n}종 · 구매 예정 ${m}종${d.savedAt ? ' · ' + new Date(d.savedAt).toLocaleString('ko-KR', { dateStyle: 'short', timeStyle: 'short' }) + ' 저장' : ''}`)) return;
+      const def = { items: {}, plan: {}, baseDate: '', done: {}, ui: { tab: S.ui.tab, planCat: 'confirm' } };
+      S = Object.assign(def, st, { ui: Object.assign(def.ui, st.ui || {}, { tab: S.ui.tab }) });
+      PART = d.participants && typeof d.participants === 'object' ? d.participants : {};
+      sel.wish.clear(); sel.plan.clear();
+      save(); savePart();
+      $('#wishHidePlanned').checked = S.ui.hidePlanned !== false;
+      renderAll(); toast(`불러옴 · 작품 ${n}종, 구매 예정 ${m}종`);
     };
     $('#btnReset').onclick = () => { if (confirm('모든 데이터를 지울까요?')) { localStorage.removeItem(LS); localStorage.removeItem(LS_PART); location.reload(); } };
   }
