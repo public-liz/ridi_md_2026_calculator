@@ -1,5 +1,5 @@
 {
-  "updated": "2026-12-18",
+  "updated": "2026-12-19",
   "period": {
     "start": "2026-12-14",
     "end": "2026-12-31"
@@ -243,15 +243,16 @@
         },
         {
           "id": "today-1219",
-          "label": "작년 12/20(토)",
-          "confirmed": false,
+          "label": "12/19 ALL 연재작 · 12/22(화) 16시 지급, 15일 사용",
+          "confirmed": true,
           "start": "2026-12-19",
           "end": "2026-12-19",
           "aggregate": "day",
           "target": {
             "genres": [
               "웹툰",
-              "BL웹툰"
+              "BL웹툰",
+              "웹소설"
             ]
           },
           "tiers": [
