@@ -344,7 +344,7 @@
     for (const ev of EVENTS.events || []) {
       const es = evGroups[ev.id] || [];
       const evPts = es.reduce((a, e) => a + e.points, 0);
-      html += `<div class="ev"><h3>${h(ev.name)} ${ev.confirmed ? '' : '<span class="tag q">추정/미확정</span>'} <span style="float:right">${pt(evPts)}</span></h3>${ev.note ? `<div class="note">${h(ev.note)}</div>` : ''}${ev.requires ? `<div class="note warn">참여 조건: ${h(ev.requires)}</div>` : ''}`;
+      html += `<div class="ev"><h3>${h(ev.name)} ${ev.confirmed || (es.length && es.every((e) => e.rule.confirmed)) ? '' : '<span class="tag q">추정/미확정</span>'} <span style="float:right">${pt(evPts)}</span></h3>${ev.note ? `<div class="note">${h(ev.note)}</div>` : ''}${ev.requires ? `<div class="note warn">참여 조건: ${h(ev.requires)}</div>` : ''}`;
       if (!es.length) { html += '<p class="muted small">등록된 적립 조건이 없습니다.</p></div>'; continue; }
       html += '<div class="tablewrap"><table><thead><tr><th>조건</th><th>날짜</th><th class="num">대상 구매액</th><th>구간</th><th class="num">적립</th><th>다음 구간</th></tr></thead><tbody>';
       for (const e of es) {
