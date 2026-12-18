@@ -360,6 +360,9 @@
     if (!S.baseDate) S.baseDate = clampDate(todayKST());
     return S.baseDate;
   }
+  // 합산되는 날(예: 12/25 → 12/24)은 앞 날짜로 계산
+  const mergeTo = (d) => ((EVENTS.mergeDays || {})[d] || d);
+  const buyDays = (from, to) => C.dateRange(from, to).filter((d) => mergeTo(d) === d);
   const evPoints = (evals) => evals.reduce((a, e) => a + e.points, 0);
   const dayRuleDates = (conf) => new Set(RULES.filter((r) => (r.aggregate === 'day' || r.eventId === 'today' || r.slot) && (conf == null || !!r.confirmed === conf)).flatMap((r) => (r.slot ? C.dateRange(r.slot.start, r.slot.end) : C.dateRange(r.start, r.end))));
   // 그날 적용되는 오늘의 혜택 요약
@@ -371,10 +374,10 @@
     const fixed = [];
     for (const it of planItems('buy')) {
       if (!it.plan.date) { warns.push(`‘${it.title}’ 구매일 미설정 → 계산 제외`); continue; }
-      fixed.push({ item: it, date: it.plan.date, fixed: true });
+      fixed.push({ item: it, date: mergeTo(it.plan.date), fixed: true });
     }
     const flex = planItems('confirm');
-    const days = C.dateRange(C.maxD(base, period.start), period.end);
+    const days = buyDays(C.maxD(base, period.start), period.end);
     if (flex.length && !days.length) warns.push('기준 날짜가 이벤트 기간 이후라 확정 작품을 배치할 수 없습니다.');
     const unconf = [...new Set(RULES.filter((r) => !r.confirmed).map((r) => r.eventName))];
     if (unconf.length) warns.push(`추정치 포함: ${unconf.join(', ')} — 실제 공지와 다를 수 있어요`);
@@ -398,7 +401,7 @@
   function recommendations() {
     const { base, all, evals, total } = lastCalc;
     const period = EVENTS.period;
-    const days = C.dateRange(C.maxD(base, period.start), period.end);
+    const days = buyDays(C.maxD(base, period.start), period.end);
     const out = [];
     for (const e of evals) {
       const r = e.rule;
@@ -529,6 +532,7 @@
     const rows = dates.map((d) => {
       const ps = byDay[d] || [];
       const locked = d < base;
+      if (mergeTo(d) !== d) return `<tr class="${locked ? 'locked' : ''}"><th scope="row">${C.md(d)}</th><td class="muted" colspan="3">${C.md(mergeTo(d))}에 합산</td></tr>`;
       if (locked && !ps.length) { hidden.push(C.md(d)); return ''; }
       const amt = sumPrice(ps.map((p) => p.item));
       if (!ps.length) return `<tr><th scope="row">${C.md(d)}</th><td><span class="muted">구매 없음${todayRulesOn(d).length || infoText(d) ? '' : ' · 오늘의 혜택 정보 없음'}</span>${infoText(d) ? `<div class="sub">${h(infoText(d))}</div>` : ''}${dayInfo(d)}</td><td class="num">-</td><td class="num">-</td></tr>`;
