@@ -26,7 +26,7 @@
   // 이벤트별 대상 작품 목록에 들어 있는지
   function inListsOf(it) {
     const t = normT(it.title);
-    return Object.keys(EL).filter((l) => (it.id && EL[l][it.id] != null) || Object.values(EL[l]).some((x) => normT(x) === t));
+    return Object.keys(EL).filter((l) => (it.id && EL[l][it.id] != null) || Object.values(EL[l]).some((x) => normT(typeof x === 'string' ? x : x.title) === t));
   }
   const listName = (l) => ((EVENTS && EVENTS.lists) || []).find((x) => x.id === l)?.name || l;
   const addable = (it) => it.md === true || inListsOf(it).length > 0;
@@ -123,7 +123,7 @@
     if (src.startsWith('list:')) {
       const l = src.slice(5);
       EL[l] = EL[l] || {};
-      for (const b of books) EL[l][b.id || 't:' + normT(b.title)] = b.title;
+      for (const b of books) { const { id: _d, md: _m, ...rest } = b; EL[l][b.id || 't:' + normT(b.title)] = rest; }
       saveLists();
       const hit = itemsArr().filter((it) => inListsOf(it).includes(l)).length;
       $('#importMsg').innerHTML = `<span class="ok">${h(listName(l))} ${books.length}종 저장 (총 ${Object.keys(EL[l]).length}종). 원하는 작품 중 ${hit}종이 대상.</span>`;
@@ -157,8 +157,16 @@
     const t = normT(q);
     if (!t) return [];
     const res = [];
+    const seen = new Set();
+    const hit = (p) => normT(p.title).includes(t) || normT(p.author).includes(t);
     for (const [id, p] of Object.entries(PART)) {
-      if (normT(p.title).includes(t) || normT(p.author).includes(t)) { res.push({ id: id.startsWith('t:') ? null : id, ...p, md: true }); if (res.length >= 50) break; }
+      if (hit(p)) { res.push({ id: id.startsWith('t:') ? null : id, ...p, md: true }); seen.add(id); if (res.length >= 50) return res; }
+    }
+    // 이벤트 대상작 목록(뜨개·벨캉스 등)도 검색
+    for (const l of Object.keys(EL)) for (const [id, p] of Object.entries(EL[l])) {
+      if (typeof p === 'string' || seen.has(id) || !hit(p)) continue;
+      res.push({ id: id.startsWith('t:') ? null : id, ...p, md: null }); seen.add(id);
+      if (res.length >= 50) return res;
     }
     return res;
   }
@@ -173,7 +181,7 @@
       const inList = itemsArr().some((x) => (b.id && x.id === b.id) || normT(x.title) === normT(b.title));
       return `<div class="item"><span class="t">${h(b.title)} <span class="muted small">${h(b.author || '')}</span></span>
         ${b.genre ? `<span class="tag">${h(b.genre)}</span>` : ''}
-        ${mdTag(b.md === true || isParticipant(b) ? true : b.md)}
+        ${b.md === true || isParticipant(b) ? mdTag(true) : inListsOf(b).length ? '' : mdTag(b.md)}${inListsOf(b).map((l) => `<span class="tag cat">${h(listName(l))}</span>`).join('')}
         <span class="small">${won(b.price)}</span>
         <button data-add="${i}" ${inList ? 'disabled' : ''}>${inList ? '추가됨' : '추가'}</button></div>`;
     }).join('') : (q ? '<p class="muted small">참여작 목록에 일치하는 작품이 없습니다.</p>' : '');

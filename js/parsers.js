@@ -30,6 +30,11 @@
       const pi = s.priceInfo || {};
       const all = pi.purchaseAll || {};
       price = all.sellingPrice != null ? all.sellingPrice : all.fullPrice;
+      if (price == null) {
+        // 전체 구매가가 없는 응답(이벤트 대상작 목록 등): 회차당 가격 × 유료 회차로 추정
+        const per1 = pi.purchase && (pi.purchase.maxPrice || pi.purchase.minPriceNonZero);
+        if (per1) price = per1 * paid;
+      }
       episodes = paid;
       allOpt = { price, episodes };
       // 할인 구간만 사는 경우: (정가-판매가) ÷ 회차당 할인액 = 할인 회차 수
