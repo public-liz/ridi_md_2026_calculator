@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>리디 마크다운 포인트 계산기</title>
-<link rel="stylesheet" href="css/style.css?v=20261221f">
+<link rel="stylesheet" href="css/style.css?v=20261221g">
 </head>
 <body>
 <header>
@@ -103,6 +103,12 @@
           <span class="grow"></span>
           <button id="btnRemovePlan" class="danger">빼기</button>
         </div>
+        <div class="row wrap" id="planModeRow" hidden>
+          <span class="muted">구매 범위</span>
+          <button data-setmode="md" title="마크다운 할인이 적용되는 회차까지만">할인구간으로</button>
+          <button data-setmode="all" title="전 회차 (이벤트 집계에 전체 금액)">전체로</button>
+          <span id="planModeInfo" class="muted small"></span>
+        </div>
         <div class="row wrap">
           <span class="muted">구매일</span>
           <input id="planDate" type="date" aria-label="구매일">
@@ -150,8 +156,8 @@
 
 <div id="toast"></div>
 
-<script src="js/parsers.js?v=20261221f"></script>
-<script src="js/optimizer.js?v=20261221f"></script>
-<script src="js/app.js?v=20261221f"></script>
+<script src="js/parsers.js?v=20261221g"></script>
+<script src="js/optimizer.js?v=20261221g"></script>
+<script src="js/app.js?v=20261221g"></script>
 </body>
 </html>

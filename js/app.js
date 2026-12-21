@@ -327,6 +327,12 @@
     return `<select data-buymode="${h(it.id)}" aria-label="구매 범위">${opt('md', o.md, '할인구간')}${opt('all', o.all, '전체')}</select>` +
       `<label class="own">이미 산 <input type="number" min="0" max="${o[it.buyMode] ? o[it.buyMode].episodes : ''}" data-owned="${h(it.id)}" value="${it.owned || ''}" placeholder="0" aria-label="이미 구매한 회차 수">${h(it.unit || '화')} 제외</label>`;
   }
+  // 구매 예정에서 할인구간/전체를 바꿀 수 있는 작품 (이미 산 작품은 제외)
+  const canSwitch = (it) => !!(it.options && it.options.md && it.options.all && !it.bought);
+  function setMode(it, m) {
+    if (!canSwitch(it) || !it.options[m]) return false;
+    it.buyMode = m; it.buyModeSet = true; it.priceEdited = false; applyMode(it); return true;
+  }
   function mdTag(md) {
     return md === true ? '<span class="tag md">마크다운</span>' : '';
   }
@@ -408,6 +414,9 @@
     const dis = selItems.length ? '' : 'disabled';
     $('#planMoveBtns').innerHTML = CATS.map((c) => `<button data-move="${c.k}" ${dis}>${c.n}</button>`).join('');
     $('#btnRemovePlan').disabled = !selItems.length;
+    const sw = selItems.filter(canSwitch);
+    $('#planModeRow').hidden = !sw.length;
+    $('#planModeInfo').textContent = sw.length ? `회차 작품 ${sw.length}종` : '';
     $('#btnSetDate').disabled = !selItems.length;
     if (!$('#planDate').value) $('#planDate').value = clampDate(todayKST());
     $('#planDate').min = EVENTS.period.start; $('#planDate').max = EVENTS.period.end;
@@ -433,7 +442,7 @@
         html += `<tr class="gh"><td><input type="checkbox" data-gsel="${h(key)}" aria-label="${h(g)} 선택" ${gOn ? 'checked' : ''}></td><th scope="row">${h(g)} · ${list.length}</th><td class="num">${won(sumPrice(list))}</td>${third ? '<td></td>' : ''}</tr>`;
         html += list.map((it) => `<tr class="${sel.plan.has(it.id) ? 'sel' : ''}">
           <td><input type="checkbox" data-sel="plan" data-id="${h(it.id)}" aria-label="선택" ${sel.plan.has(it.id) ? 'checked' : ''}></td>
-          <td>${h(it.title)}${it.episodes != null && it.options && it.options.md ? `<div class="sub">${it.buyMode === 'md' ? '할인구간' : '전체'} ${it.episodes}${h(it.unit || '화')}${it.owned ? ` (이미 산 ${it.owned}${h(it.unit || '화')} 제외)` : ''}</div>` : ''}</td><td class="num">${won(it.price)}</td>
+          <td>${h(it.title)}${canSwitch(it) ? `<div class="sub pmode">${buyModeSel(it)}</div>` : it.episodes != null && it.options && it.options.md ? `<div class="sub">${it.buyMode === 'md' ? '할인구간' : '전체'} ${it.episodes}${h(it.unit || '화')}${it.owned ? ` (이미 산 ${it.owned}${h(it.unit || '화')} 제외)` : ''}</div>` : ''}</td><td class="num">${won(it.price)}</td>
           ${c.k === 'buy' ? `<td><input type="date" data-pdate="${h(it.id)}" value="${h(it.plan.date)}" min="${EVENTS.period.start}" max="${EVENTS.period.end}" aria-label="구매일">${it.plan.date ? '' : '<div class="sub warn">날짜 필요</div>'}</td>` : ''}
           ${c.k === 'confirm' ? `<td class="accent">${assign[it.id] ? '→ ' + C.md(assign[it.id]) : '-'}</td>` : ''}</tr>`).join('');
       }
@@ -730,6 +739,13 @@
       d.open ? set.delete(k) : set.add(k);
       S.ui.closedCats = [...set]; save();
     }, true);
+    $('#planModeRow').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-setmode]'); if (!b) return;
+      let n = 0;
+      sel.plan.forEach((id) => { if (S.items[id] && setMode(S.items[id], b.dataset.setmode)) n++; });
+      toast(`${n}종 → ${b.dataset.setmode === 'md' ? '할인구간' : '전체'}`);
+      replan();
+    });
     $('#planMoveBtns').addEventListener('click', (e) => {
       const b = e.target.closest('[data-move]'); if (!b) return;
       const to = b.dataset.move;

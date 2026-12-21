@@ -152,3 +152,5 @@ details summary { cursor: pointer; color: var(--muted); }
 .buyimport summary { font-weight: 700; color: var(--accent); }
 .donebtn { font-size: 12px; min-height: 0; padding: 2px 8px; margin-left: 6px; }
 .donebtn.on { background: #E8F5EC; color: var(--ok); border-color: #A7D7B5; }
+.pmode select { font-size: 12px; padding: 2px 4px; max-width: 100%; }
+[hidden] { display: none !important; }
