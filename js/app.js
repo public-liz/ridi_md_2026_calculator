@@ -51,10 +51,7 @@
   async function init() {
     await loadEvents();
     await loadBaseData();
-    itemsArr().forEach(defaultBuyMode);
-    // 구매 범위와 가격이 어긋난 저장분(할인구간인데 전체 가격) 바로잡기
-    itemsArr().forEach((it) => { if (!it.bought && !it.priceEdited && it.options && it.options[it.buyMode]) applyMode(it); });
-    save();
+    normalizeItems(); save();
     bind();
     switchTab(S.ui.tab || 'wish');
     renderAll();
@@ -97,6 +94,11 @@
     return Object.values(PART).some((p) => normT(p.title) === t);
   }
   // 할인 구간이 있는 작품은 기본을 '할인구간'으로 (사용자가 직접 고른 경우는 유지)
+  // 구매 범위와 가격이 어긋난 저장분(할인구간인데 전체 가격) 바로잡기
+  function normalizeItems() {
+    itemsArr().forEach(defaultBuyMode);
+    itemsArr().forEach((it) => { if (!it.bought && !it.priceEdited && it.options && it.options[it.buyMode]) applyMode(it); });
+  }
   function defaultBuyMode(it) {
     const x = it.options && it.options.md;
     if (!x || it.buyModeSet || it.buyMode === 'md' || it.bought) return;
@@ -501,6 +503,7 @@
     const arr = Object.entries(EL[l] || {}).filter(([, p]) => typeof p !== 'string');
     return (_ratio[l] = arr.length ? arr.filter(([id, p]) => isParticipant({ id, title: p.title })).length / arr.length : 0);
   }
+  const goal = () => Math.max(0, Math.floor(+S.goal || 0));
   function recommendations() {
     const { base, all, evals, total } = lastCalc;
     const period = EVENTS.period;
@@ -510,6 +513,8 @@
       const r = e.rule;
       for (const b of e.buckets) {
         if (!b.next || !b.actionable) continue;
+        // 목표 금액이 있으면 그보다 높은 전 장르 누적 구간은 추천하지 않음
+        if (goal() && r.aggregate !== 'day' && !r.genres.size && !r.list && b.next.min > goal()) continue;
         const ds = r.aggregate === 'day' ? [b.key] : days.filter((d) => d >= r.start && d <= r.end);
         if (!ds.length) continue;
         const gap = b.next.gap;
@@ -563,6 +568,7 @@
     const { base, all, fixed, planned, evals, naive, warns, total } = lastCalc;
     const period = EVENTS.period;
     $('#baseDate').value = base;
+    $('#goalAmt').value = goal() || '';
     $('#baseDate').min = period.start; $('#baseDate').max = period.end;
     const prev = C.dateRange(period.start, base).slice(0, -1);
     $('#baseInfo').textContent = `${prev.length ? C.md(prev[prev.length - 1]) + '까지는 구매일로 고정 · ' : ''}${C.md(C.maxD(base, period.start))}부터 확정 ${planItems('confirm').length}종 자동 배치`;
@@ -572,7 +578,8 @@
     $('#calcSummary').innerHTML = [
       ['구매 + 확정 금액', won(spend), `고정 ${fx.toLocaleString()} + 배치 ${pl.toLocaleString()}`, ''],
       ['예상 적립 포인트', pt(total), spend ? `적립률 ${(total / spend * 100).toFixed(1)}%` : '', 'accent'],
-      ['배치 효과', (total - naive >= 0 ? '+' : '') + pt(total - naive), `확정작을 ${C.md(C.maxD(base, period.start))}에 몰아 살 때 대비`, 'ok']
+      ['배치 효과', (total - naive >= 0 ? '+' : '') + pt(total - naive), `확정작을 ${C.md(C.maxD(base, period.start))}에 몰아 살 때 대비`, 'ok'],
+      ...(goal() ? [[`목표 ${won(goal())}`, spend >= goal() ? '달성' : won(goal() - spend), spend >= goal() ? `${won(spend - goal())} 초과` : '목표까지 더 살 금액', spend >= goal() ? 'ok' : 'warn']] : [])
     ].map(([k, v, s, c]) => `<div class="stat"><div class="k">${k}</div><div class="v ${c}">${v}</div><div class="k">${s}</div></div>`).join('');
 
     // 더 받을 수 있는 포인트
@@ -746,6 +753,7 @@
     $('#btnRemovePlan').onclick = () => { sel.plan.forEach((id) => delete S.plan[id]); sel.plan.clear(); replan(); };
 
     $('#baseDate').addEventListener('change', (e) => { S.baseDate = e.target.value; save(); calc(); renderPlan(); });
+    $('#goalAmt').addEventListener('change', (e) => { S.goal = Math.max(0, Math.floor(+e.target.value || 0)); save(); calc(); });
     $('#btnCalc').onclick = () => { calc(1500); renderPlan(); toast('최적 배치 계산 완료'); };
     $('#calcRecs').addEventListener('click', (e) => {
       const b = e.target.closest('[data-recadd]'); if (!b) return;
@@ -773,6 +781,7 @@
       S = Object.assign(def, st, { ui: Object.assign(def.ui, st.ui || {}, { tab: S.ui.tab }) });
       PART = d.participants && typeof d.participants === 'object' ? d.participants : {};
       sel.wish.clear(); sel.plan.clear();
+      normalizeItems(); lastCalc = null;
       save(); savePart();
       $('#wishHidePlanned').checked = S.ui.hidePlanned !== false;
       renderAll(); toast(`불러옴 · 작품 ${n}종, 구매 예정 ${m}종`);

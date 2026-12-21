@@ -171,6 +171,27 @@
             if (g > EPS) { move(j, ai); improved = true; } else move(i, ai);
           }
         }
+        // 구간 채우기: 한 날짜의 다음 구간에 닿도록 다른 날 작품 여러 개를 한꺼번에 옮겨 보기
+        for (let k = 0; k < R; k++) {
+          const r = rules[k];
+          if (r.aggregate !== 'day') continue;
+          for (const d of days) {
+            const bk = bucketOf(r, d);
+            if (bk == null) continue;
+            const cur = sums[k].get(bk) || 0;
+            const nt = r.tiers.find((t) => t.min > cur);
+            if (!nt) continue;
+            const cand = [];
+            for (let i = 0; i < n; i++) if (val[i][k] > 0 && bucketOf(r, assign[i]) !== bk) cand.push(i);
+            if (cand.reduce((a, i) => a + val[i][k], 0) < nt.min - cur) continue;
+            const before = total(), moved = [];
+            cand.sort((x, y) => delta(y, assign[y], d) - delta(x, assign[x], d) || val[y][k] - val[x][k]);
+            let s = cur;
+            for (const i of cand) { if (s >= nt.min) break; moved.push([i, assign[i]]); move(i, d); s += val[i][k]; }
+            if (total() > before + EPS) improved = true;
+            else for (let q = moved.length - 1; q >= 0; q--) move(moved[q][0], moved[q][1]);
+          }
+        }
         // 날짜 통째로 합치기
         for (const a of days) {
           const grp = []; for (let i = 0; i < n; i++) if (assign[i] === a) grp.push(i);
@@ -208,9 +229,17 @@
     const deadline = Date.now() + (opts.timeMs || 600);
     for (let t = 0; t < (opts.restarts || 200) && Date.now() < deadline; t++) {
       reset();
-      const nd = 1 + Math.floor(rand() * days.length);
-      const sub = days.slice().sort(() => rand() - 0.5).slice(0, nd);
-      for (let i = 0; i < n; i++) move(i, sub[Math.floor(rand() * sub.length)]);
+      if (t % 2 && best) {
+        // 반복 국소 탐색: 지금까지 최선 배치에서 몇 작품만 흔든 뒤 다시 오르기
+        // (여러 작품을 한꺼번에 옮겨야 다음 구간에 닿는 경우를 찾기 위함)
+        best.forEach((d, i) => move(i, d));
+        const kick = 2 + Math.floor(rand() * Math.min(6, n));
+        for (let q = 0; q < kick; q++) move(Math.floor(rand() * n), days[Math.floor(rand() * days.length)]);
+      } else {
+        const nd = 1 + Math.floor(rand() * days.length);
+        const sub = days.slice().sort(() => rand() - 0.5).slice(0, nd);
+        for (let i = 0; i < n; i++) move(i, sub[Math.floor(rand() * sub.length)]);
+      }
       climb(); consider();
     }
     return { assign: best, points: bestPts };
