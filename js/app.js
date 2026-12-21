@@ -739,6 +739,22 @@
     });
     $('#buyImpDate').value = clampDate(todayKST());
     $('#btnBuyImp').onclick = () => importPurchases($('#buyImpText').value);
+    $('#btnCum').onclick = () => {
+      const date = $('#cumDate').value || clampDate(todayKST()), amt = P.toNum($('#cumAmt').value);
+      if (!amt) { $('#cumMsg').innerHTML = '<span class="warn">누적 참여금액을 넣어 주세요</span>'; return; }
+      const adjId = 'adj:' + date;
+      const prevAdj = S.items[adjId] ? S.items[adjId].price : 0;
+      // 그날 기존 보정을 뺀, 기준일까지 구매(마크다운)의 합
+      const upto = sumPrice(planItems('buy').filter((x) => x.plan.date && x.plan.date <= date && x.md === true && x.id !== adjId));
+      const diff = amt - upto;
+      delete S.items[adjId]; delete S.plan[adjId];
+      if (diff) {
+        S.items[adjId] = { id: adjId, title: `${C.md(date)} 확인 금액 보정`, author: '', genre: '(보정)', price: diff, episodes: 0, subGenre: '', unit: '', mdLabel: '', options: null, buyMode: 'all', md: true, sources: ['purchase'], added: Date.now(), bought: { date, price: diff, episodes: 0 } };
+        S.plan[adjId] = { cat: 'buy', date };
+      }
+      $('#cumMsg').innerHTML = `<span class="ok">${C.md(date)}까지 구매 ${won(upto)} · 확인 ${won(amt)} → ${diff ? '보정 ' + (diff > 0 ? '+' : '') + won(diff) : '차이 없음'}${prevAdj ? ` (이전 보정 ${won(prevAdj)} 대체)` : ''}</span>`;
+      replan();
+    };
     $('#buyImpFile').onchange = async (e) => { const f = e.target.files[0]; if (!f) return; importPurchases(await f.text()); e.target.value = ''; };
     $('#calcEvents').addEventListener('click', (e) => {
       const b = e.target.closest('[data-done]'); if (!b) return;

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>리디 마크다운 포인트 계산기</title>
-<link rel="stylesheet" href="css/style.css?v=20261221e">
+<link rel="stylesheet" href="css/style.css?v=20261221f">
 </head>
 <body>
 <header>
@@ -85,6 +85,16 @@
         <button id="btnBuyImp" class="primary">구매로 반영</button>
         <div id="buyImpMsg" class="small"></div>
       </details>
+      <details class="buyimport" id="cumBox">
+        <summary>누적 참여금액 맞추기</summary>
+        <p class="muted small">리디 이벤트 페이지에 나오는 누적 참여금액을 넣으면, 그 날짜까지 ‘구매’에 넣은 마크다운 금액과의 차이를 그날 보정으로 넣어요. 누적 구간(참여 고객 누구나·매달 1만 포인트) 계산에만 쓰여요.</p>
+        <div class="row wrap">
+          <label class="row">기준일 <input id="cumDate" type="date"></label>
+          <label class="row">누적 참여금액 <input id="cumAmt" type="number" min="0" placeholder="예: 454066" style="width:9em">원</label>
+          <button id="btnCum" class="primary">맞추기</button>
+        </div>
+        <div id="cumMsg" class="small"></div>
+      </details>
       <div class="selpanel">
         <div class="row between"><b id="planSelInfo" class="accent"></b><span id="planSelAmt" class="bigamt"></span></div>
         <div class="row wrap">
@@ -140,8 +150,8 @@
 
 <div id="toast"></div>
 
-<script src="js/parsers.js?v=20261221e"></script>
-<script src="js/optimizer.js?v=20261221e"></script>
-<script src="js/app.js?v=20261221e"></script>
+<script src="js/parsers.js?v=20261221f"></script>
+<script src="js/optimizer.js?v=20261221f"></script>
+<script src="js/app.js?v=20261221f"></script>
 </body>
 </html>
