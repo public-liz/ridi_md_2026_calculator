@@ -51,7 +51,10 @@
   async function init() {
     await loadEvents();
     await loadBaseData();
-    itemsArr().forEach(defaultBuyMode); save();
+    itemsArr().forEach(defaultBuyMode);
+    // 구매 범위와 가격이 어긋난 저장분(할인구간인데 전체 가격) 바로잡기
+    itemsArr().forEach((it) => { if (!it.bought && !it.priceEdited && it.options && it.options[it.buyMode]) applyMode(it); });
+    save();
     bind();
     switchTab(S.ui.tab || 'wish');
     renderAll();
@@ -133,10 +136,10 @@
       return 'new';
     }
     for (const k of ['author', 'genre']) if (!cur[k] && b[k]) cur[k] = b[k];
-    if (b.price != null && !cur.priceEdited) cur.price = b.price;
-    if (cur.options && cur.options[cur.buyMode] && !cur.priceEdited) applyMode(cur);
-    if (b.episodes != null && cur.episodes == null) cur.episodes = b.episodes;
     for (const k of ['subGenre', 'unit', 'mdLabel', 'options']) if (!cur[k] && b[k]) cur[k] = b[k];
+    if (b.price != null && !cur.priceEdited) cur.price = b.price;
+    if (b.episodes != null && cur.episodes == null) cur.episodes = b.episodes;
+    if (cur.options && cur.options[cur.buyMode] && !cur.priceEdited) applyMode(cur);
     if (b.md === true || isParticipant(b)) cur.md = true;
     defaultBuyMode(cur);
     if (!cur.sources.includes(source)) cur.sources.push(source);
