@@ -105,6 +105,12 @@
       "가정/생활",
       "종교",
       "컴퓨터/IT"
+    ],
+    "로맨스 웹소설": [
+      "로맨스 웹소설"
+    ],
+    "로판 웹소설": [
+      "로판 웹소설"
     ]
   },
   "events": [
@@ -185,7 +191,7 @@
       "id": "today",
       "name": "오늘의 혜택",
       "note": "날짜별로 대상·구간이 바뀌는 일일 혜택. 해당 일자 안에 유료 결제 + 다운로드(열람) 또는 구매확정까지 해야 집계 · 금액대별 최고 단계 1회 지급 · 쿠폰·포인트 결제도 집계 · 12/20~31은 작년과 동일한 구성(날짜는 하루 앞당김, 작년 12/26 BL 혜택은 12/23) · 홀리데이 파티는 12/24~25 이틀 합산 → 계산에서는 12/24 하루에 산 것으로 봄",
-      "confirmed": true,
+      "confirmed": false,
       "rules": [
         {
           "id": "today-1218",
@@ -307,13 +313,13 @@
         {
           "id": "today-1223",
           "label": "",
-          "confirmed": true,
+          "confirmed": false,
           "start": "2026-12-23",
           "end": "2026-12-23",
           "aggregate": "day",
           "target": {
             "genres": [
-              "BL소설",
+              "BL소설 e북",
               "BL만화",
               "BL웹툰"
             ]
@@ -328,7 +334,7 @@
         {
           "id": "today-1224",
           "label": "홀리데이 파티 (12/24~25 합산, 24일에 구매로 계산)",
-          "confirmed": true,
+          "confirmed": false,
           "start": "2026-12-24",
           "end": "2026-12-24",
           "aggregate": "day",
@@ -349,14 +355,14 @@
         {
           "id": "today-1226",
           "label": "",
-          "confirmed": true,
+          "confirmed": false,
           "start": "2026-12-26",
           "end": "2026-12-26",
           "aggregate": "day",
           "target": {
             "genres": [
-              "로맨스",
-              "로판",
+              "로맨스 웹소설",
+              "로판 웹소설",
               "웹툰"
             ]
           },
@@ -370,14 +376,14 @@
         {
           "id": "today-1227",
           "label": "",
-          "confirmed": true,
+          "confirmed": false,
           "start": "2026-12-27",
           "end": "2026-12-27",
           "aggregate": "day",
           "target": {
             "genres": [
-              "판타지",
-              "BL소설",
+              "판타지 e북",
+              "BL소설 e북",
               "일반도서"
             ]
           },
@@ -391,7 +397,7 @@
         {
           "id": "today-1228",
           "label": "",
-          "confirmed": true,
+          "confirmed": false,
           "start": "2026-12-28",
           "end": "2026-12-28",
           "aggregate": "day",
