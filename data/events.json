@@ -1,5 +1,5 @@
 {
-  "updated": "2026-12-23",
+  "updated": "2026-12-26",
   "period": {
     "start": "2026-12-14",
     "end": "2026-12-31"
@@ -338,24 +338,21 @@
         },
         {
           "id": "today-1226",
-          "label": "",
-          "confirmed": false,
+          "label": "애프터 크리스마스",
+          "confirmed": true,
           "start": "2026-12-26",
           "end": "2026-12-26",
           "aggregate": "day",
           "target": {
-            "genres": [
-              "로맨스 웹소설",
-              "로판 웹소설",
-              "웹툰"
-            ]
+            "genres": []
           },
           "tiers": [
             {
-              "min": 30000,
-              "points": 1500
+              "min": 50000,
+              "points": 2000
             }
-          ]
+          ],
+          "targetNote": "마크다운 전 카테고리 · 12/28(월) 16시 지급, 30일 사용"
         },
         {
           "id": "today-1227",
